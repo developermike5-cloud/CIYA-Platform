@@ -99,7 +99,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                           label={`The ${w.title} project: ${w.blurb}`}
                           spec="Cover of the finished project · about 4:3 · at least 1000×750"
                           src={w.photo}
-                          className="rounded-[18px] flex-1 min-h-[250px]"
+                          className="rounded-[18px] flex-1 min-h-[250px] max-md:min-h-[340px]"
                         />
                       </div>
                       <div className="info flex flex-col gap-3.5 py-3 pr-2.5 pl-1 min-w-0">
@@ -130,12 +130,12 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
 
                     {/* back */}
                     <div
-                      className="face back rounded-[28px] border-2 border-amber-500 bg-teal-900 p-3.5 grid md:grid-cols-[1.05fr_.95fr] gap-6 items-stretch shadow-[0_24px_50px_-18px_rgba(0,0,0,.75)]"
+                      className="face back rounded-[28px] border-2 border-amber-500 bg-teal-900 p-3.5 grid md:grid-cols-[1.05fr_.95fr] gap-6 items-stretch shadow-[0_24px_50px_-18px_rgba(0,0,0,.75)] max-md:absolute max-md:inset-0 max-md:overflow-y-auto max-md:overscroll-contain"
                       inert={!isFlipped ? true : undefined}
                       aria-hidden={!isFlipped}
                     >
                       <div className="min-w-0 flex flex-col gap-0">
-                        <div className="flex gap-1.5 items-center bg-teal-950 border border-teal-800 rounded-t-xl px-3 py-2 font-mono text-[11px] font-semibold text-teal-300">
+                        <div className="flex gap-1.5 items-center bg-teal-950 border border-teal-800 rounded-t-xl px-3 py-2 font-mono text-[11px] font-semibold text-teal-300 max-md:sticky max-md:top-0 max-md:z-10">
                           <i className="w-2 h-2 rounded-full bg-teal-700" />
                           <i className="w-2 h-2 rounded-full bg-teal-700" />
                           <i className="w-2 h-2 rounded-full bg-teal-700" />
