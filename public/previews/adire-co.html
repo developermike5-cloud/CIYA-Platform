@@ -1,0 +1,880 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Adire &amp; Co.</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Hand-dyed adire and Ankara clothing from Abeokuta and Lagos, with an AI stylist.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: indigo-night page. Headline is cut from moving adire cloth; the garment stage is an arched doorway where cloth is re-dyed with an ink-spread. Products sit on pale tiles so indigo and cream pieces both read. An AI stylist docks bottom-right. */
+:root{
+  --bg:#0A0F33;--bg2:#0F1745;--panel:#131C52;--panel2:#1B2670;--line:#28348A;--ink:#F1EDE2;--muted:#A9B1DE;
+  --btn:#F1EDE2;--on-btn:#0A0F33;--focus:#9DB0FF;--kola:#FF5B3A;--ok:#5FD7A0;--err:#FF9087;--lapis:#4A63FF;
+  --tile1:#E3E5F4;--tile2:#C9CEEA;--tile-ink:#0A0F33;--wa:#1FA855;
+  --hero-fill:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Crect width='72' height='72' fill='%23F1EDE2'/%3E%3Ccircle cx='18' cy='18' r='7' fill='%23232F8F'/%3E%3Ccircle cx='54' cy='54' r='7' fill='%23232F8F'/%3E%3Cpath d='M54 10v16M46 18h16M18 46v16M10 54h16' stroke='%23232F8F' stroke-width='4' fill='none'/%3E%3C/svg%3E");
+  --display:'Syne','Segoe UI',system-ui,sans-serif;--body:'Instrument Sans','Segoe UI',system-ui,sans-serif;
+  --shadow:0 24px 60px rgba(0,0,0,.45);color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#EEF0F9;--bg2:#E3E7F5;--panel:#FFFFFF;--panel2:#E9ECF8;--line:#CBD1EA;--ink:#0A0F33;--muted:#4B5388;--btn:#0A0F33;--on-btn:#F1EDE2;--focus:#2B3FD8;--kola:#D63A1A;--ok:#137A4A;--err:#B3261E;--lapis:#2B3FD8;--shadow:0 24px 60px rgba(10,15,51,.18);
+  --hero-fill:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Crect width='72' height='72' fill='%23232F8F'/%3E%3Ccircle cx='18' cy='18' r='7' fill='%23F1EDE2'/%3E%3Ccircle cx='54' cy='54' r='7' fill='%23F1EDE2'/%3E%3Cpath d='M54 10v16M46 18h16M18 46v16M10 54h16' stroke='%23F1EDE2' stroke-width='4' fill='none'/%3E%3C/svg%3E");color-scheme:light}}
+:root[data-theme="light"]{--bg:#EEF0F9;--bg2:#E3E7F5;--panel:#FFFFFF;--panel2:#E9ECF8;--line:#CBD1EA;--ink:#0A0F33;--muted:#4B5388;--btn:#0A0F33;--on-btn:#F1EDE2;--focus:#2B3FD8;--kola:#D63A1A;--ok:#137A4A;--err:#B3261E;--lapis:#2B3FD8;--shadow:0 24px 60px rgba(10,15,51,.18);
+  --hero-fill:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Crect width='72' height='72' fill='%23232F8F'/%3E%3Ccircle cx='18' cy='18' r='7' fill='%23F1EDE2'/%3E%3Ccircle cx='54' cy='54' r='7' fill='%23F1EDE2'/%3E%3Cpath d='M54 10v16M46 18h16M18 46v16M10 54h16' stroke='%23F1EDE2' stroke-width='4' fill='none'/%3E%3C/svg%3E");color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--bg)}
+h1,h2,h3,h4{font-family:var(--display);margin:0;text-wrap:balance}
+p{margin:0}a{color:inherit}button,input,select{font-family:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.wrap{max-width:1240px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sec{padding-block:clamp(56px,8vw,112px);scroll-margin-top:72px}
+h2{font-size:clamp(2rem,5vw,3.8rem);font-weight:800;line-height:1;letter-spacing:-.03em}
+.sub{color:var(--muted);max-width:46ch;margin-top:14px}
+.hide-sm{display:inline}@media(max-width:700px){.hide-sm{display:none}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:15px 26px;border-radius:999px;font:600 15px/1 var(--body);border:2px solid transparent;cursor:pointer;text-decoration:none;transition:transform .25s,box-shadow .25s,background .25s,color .25s}
+.btn:hover{transform:translateY(-2px)}
+.btn[disabled]{opacity:.55;cursor:not-allowed;transform:none}
+.btn-main{background:var(--btn);color:var(--on-btn)}
+.btn-main:hover{box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.btn-line{border-color:currentColor;color:var(--ink);background:transparent}
+.btn-wa{background:var(--wa);color:#fff}
+.btn-block{width:100%}.btn-sm{padding:10px 16px;font-size:13px}
+.inp{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:500 15px/1.3 var(--body)}
+.inp:focus-visible{border-color:var(--focus);outline-offset:0}
+
+/* header */
+.hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+.hdr.scrolled{background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:var(--line)}
+.hdr-in{display:flex;align-items:center;gap:22px;height:72px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:800 23px/1 var(--display);letter-spacing:-.04em}
+.nav{display:flex;gap:28px;margin-left:auto;font-weight:600;font-size:15px}
+.nav a{text-decoration:none;color:var(--muted);transition:color .2s}.nav a:hover{color:var(--ink)}
+.hdr-act{display:flex;align-items:center;gap:10px}
+@media(max-width:860px){.nav{display:none}.hdr-act{margin-left:auto}}
+.icon-btn,.cart-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;cursor:pointer;font:600 14px var(--body);transition:background .2s,border-color .2s}
+.icon-btn{width:44px}.cart-btn{padding:0 18px}
+.icon-btn:hover,.cart-btn:hover{border-color:var(--ink)}
+.cart-btn b{position:absolute;top:-6px;right:-4px;min-width:21px;height:21px;padding:0 5px;border-radius:99px;background:var(--kola);color:#fff;font:700 12px/21px var(--body);text-align:center}
+.cart-btn b.pop{animation:pop .4s}
+@keyframes pop{40%{transform:scale(1.35)}}
+
+/* hero */
+.hero{position:relative;padding-block:clamp(20px,4vw,48px) clamp(48px,7vw,96px);overflow:hidden}
+.hero-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:clamp(24px,4vw,64px);align-items:center}
+@media(max-width:940px){.hero-grid{grid-template-columns:1fr}}
+.hero-copy{min-width:0}
+.cloth-h{font:800 clamp(3.2rem,9.6vw,8.4rem)/.9 var(--display);letter-spacing:-.04em;background-image:var(--hero-fill);background-size:72px 72px;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:drift 60s linear infinite;padding-bottom:.08em}
+@keyframes drift{to{background-position:720px 360px}}
+@media(max-width:600px){.cloth-h,.mega{background-size:36px 36px}}
+.hero .lede{font-size:clamp(1.02rem,1.5vw,1.2rem);color:var(--muted);max-width:46ch;margin-top:26px}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 26px;margin:34px 0 0;padding:0;list-style:none;font-weight:600;font-size:14px;color:var(--muted)}
+.facts li::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--kola);transform:rotate(45deg)}
+.stage-wrap{position:relative;justify-self:center;width:100%;max-width:470px}
+.stage{position:relative;aspect-ratio:4/5.2;border-radius:999px 999px 28px 28px;overflow:hidden;background:radial-gradient(circle at 50% 28%,#2A3CC0,#141E7A 55%,#0A1050);box-shadow:var(--shadow);cursor:pointer}
+.stage::after{content:"";position:absolute;inset:14px;border:1.5px solid rgba(241,237,226,.28);border-radius:999px 999px 18px 18px;pointer-events:none}
+.layer{position:absolute;inset:0;display:grid;place-items:center}
+.layer .art{width:74%;height:auto;margin-top:6%;filter:drop-shadow(0 26px 24px rgba(0,0,0,.45))}
+.cap{position:absolute;left:50%;bottom:7%;translate:-50% 0;z-index:3;background:rgba(10,15,51,.74);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#F1EDE2;border:1px solid rgba(241,237,226,.25);padding:8px 16px;border-radius:99px;font:600 13px var(--body);white-space:nowrap}
+.dyes{position:absolute;right:-6px;top:30%;z-index:3;display:grid;gap:10px;background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:99px;box-shadow:var(--shadow)}
+@media(max-width:560px){.dyes{right:4px;top:auto;bottom:-18px;left:50%;translate:-50% 0;display:flex;right:auto}}
+.dye{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0;transition:transform .2s}
+.dye:hover{transform:scale(1.15)}.dye[aria-pressed="true"]{outline:3px solid var(--focus);outline-offset:2px}
+.hint{text-align:center;margin-top:34px;font:600 13px var(--body);color:var(--muted)}
+
+/* ribbon */
+.rib{padding-block:8px clamp(40px,6vw,80px)}
+.rib-h{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.rib-h h2{font-size:clamp(1.6rem,3.2vw,2.4rem)}
+.tiles{display:flex;gap:14px;overflow-x:auto;padding:4px 0 18px;scroll-snap-type:x proximity;margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.tile{flex:0 0 clamp(170px,22vw,230px);scroll-snap-align:start;border:0;padding:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.tile .sw{display:block;width:100%;aspect-ratio:4/3;border-radius:16px;overflow:hidden;transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s}
+.tile:hover .sw{transform:translateY(-6px) rotate(-1deg);box-shadow:var(--shadow)}
+.tile svg{display:block;width:100%;height:100%}
+.tile b{display:block;font:700 1.05rem var(--display);margin-top:12px;letter-spacing:-.02em}
+.tile small{color:var(--muted);font-size:13.5px}
+
+/* shop */
+.sec-top{display:flex;justify-content:space-between;align-items:end;gap:18px;flex-wrap:wrap;margin-bottom:30px}
+.toolbar{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center;margin-bottom:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 14px var(--body);cursor:pointer;transition:background .2s,color .2s}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;flex:1 1 320px;justify-content:flex-end}
+.tools .inp{width:auto;flex:1 1 150px;max-width:260px}
+.count{color:var(--muted);font-size:14px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px}
+@media(min-width:900px){.grid .card:nth-child(1),.grid .card:nth-child(7){grid-column:span 2}.grid .card:nth-child(1) .card-art,.grid .card:nth-child(7) .card-art{aspect-ratio:auto;height:100%;min-height:420px}.grid .card:nth-child(1),.grid .card:nth-child(7){display:grid;grid-template-columns:1.2fr 1fr}}
+@media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;transition:transform .9s cubic-bezier(.2,.8,.2,1) var(--d,0ms),box-shadow .3s}
+.card:hover{box-shadow:var(--shadow)}
+.card-art{position:relative;display:block;width:100%;aspect-ratio:5/6;border:0;padding:0;background:radial-gradient(circle at 50% 30%,var(--tile1),var(--tile2));cursor:pointer;overflow:hidden;color:var(--tile-ink)}
+.card-art .layer .art{position:absolute;left:11%;top:6%;width:78%;height:90%;margin:0;filter:drop-shadow(0 14px 12px rgba(10,15,51,.25))}
+.card-art .layer.b{clip-path:circle(0% at 50% 48%);transition:clip-path .9s cubic-bezier(.5,0,.1,1);background:inherit}
+.card:hover .layer.b,.card-art:focus-visible .layer.b{clip-path:circle(125% at 50% 48%)}
+.badge{position:absolute;left:12px;top:12px;z-index:2;padding:6px 11px;border-radius:99px;background:var(--kola);color:#fff;font:700 11px/1 var(--body);letter-spacing:.03em}
+.alt{position:absolute;right:12px;bottom:12px;z-index:2;display:flex;gap:6px}
+.alt i{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(10,15,51,.25)}
+.card-body{padding:18px 18px 20px;display:flex;flex-direction:column;gap:4px;flex:1;justify-content:center}
+.card-cat{font:600 13px var(--body);color:var(--muted)}
+.card h3{font-size:1.2rem;font-weight:700;letter-spacing:-.02em}
+.note{font-size:14px;color:var(--muted);flex:0}
+.card-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px}
+.price{font:700 19px var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}.price.big{font-size:1.9rem}
+.add{padding:10px 16px;border-radius:99px;border:0;background:var(--btn);color:var(--on-btn);font:600 13px var(--body);cursor:pointer;transition:transform .2s}.add:hover{transform:scale(1.06)}
+.empty{padding:40px 0;text-align:center;color:var(--muted)}
+.rv{transform:translateY(22px)}.rv.in{transform:none}
+
+/* process */
+.proc{background:var(--bg2);border-block:1px solid var(--line)}
+.proc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin-top:42px}
+@media(max-width:820px){.proc-grid{grid-template-columns:1fr}}
+.scene{aspect-ratio:4/3;border-radius:20px;overflow:hidden;position:relative;background:#141E7A}
+.scene.s1{background:#E9E5D8}
+.proc h3{font-size:1.5rem;font-weight:800;margin-top:20px;letter-spacing:-.025em}
+.proc p{color:var(--muted);margin-top:8px;max-width:36ch}
+.paste{fill:none;stroke:#8E8873;stroke-width:5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.go .paste{animation:ink 3.2s ease-in-out infinite}
+.go .paste:nth-child(2){animation-delay:.5s}.go .paste:nth-child(3){animation-delay:1s}
+@keyframes ink{0%{stroke-dashoffset:1}55%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+.dip{position:absolute;inset:0;overflow:hidden;background:#0C1360}
+.dip::before,.dip::after{content:"";position:absolute;left:-50%;width:200%;height:200%;top:40%;border-radius:42%;background:rgba(241,237,226,.14);animation:wave 7s linear infinite}
+.dip::after{top:50%;background:rgba(74,99,255,.4);animation-duration:11s;animation-direction:reverse}
+@keyframes wave{to{transform:rotate(360deg)}}
+.cloth-d{position:absolute;left:50%;top:-20%;width:46%;height:70%;translate:-50% 0;background:#E9E5D8;border-radius:6px;animation:dipd 5s ease-in-out infinite;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+@keyframes dipd{0%,100%{top:-40%;background:#E9E5D8}50%{top:34%;background:#1B2A9A}}
+.reveal{position:absolute;inset:0;display:block;width:100%;height:100%}
+.go .scrape{animation:scrape 4.4s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes scrape{0%{clip-path:inset(0 100% 0 0)}60%,100%{clip-path:inset(0 0 0 0)}}
+
+/* voices + delivery */
+.voices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin-top:42px}
+@media(max-width:900px){.voices{grid-template-columns:1fr}}
+.v{border-top:2px solid var(--ink);padding-top:20px;display:grid;gap:18px;align-content:start;margin:0}
+.v .town{font:800 clamp(1.7rem,3vw,2.4rem)/1 var(--display);letter-spacing:-.03em}
+.v p{font-size:1.1rem;max-width:34ch}
+.v footer{color:var(--muted);font-size:14px}
+.del{display:grid;grid-template-columns:1.2fr .8fr;gap:clamp(24px,4vw,64px);align-items:start}
+.del>*{min-width:0}
+@media(max-width:860px){.del{grid-template-columns:minmax(0,1fr)}}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);margin-top:22px}
+table{border-collapse:collapse;width:100%;min-width:420px}
+th,td{padding:14px 18px;text-align:left;font-size:15px;border-bottom:1px solid var(--line)}
+th{font:600 13px var(--body);color:var(--muted)}tr:last-child td{border-bottom:0}
+td:nth-child(2){font-variant-numeric:tabular-nums;font-weight:700}
+.pays{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:12px}
+.pays li{padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.pays b{display:block}.pays span{color:var(--muted);font-size:14px}
+.mini{font-size:13.5px;color:var(--muted)}
+
+/* faq + footer */
+.faq{display:grid;grid-template-columns:.8fr 1.2fr;gap:clamp(24px,5vw,72px)}
+@media(max-width:860px){.faq{grid-template-columns:1fr}}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:20px 34px 20px 0;font:700 1.2rem var(--display);position:relative;letter-spacing:-.02em}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:4px;top:14px;font-size:28px;font-weight:500;color:var(--kola);transition:transform .3s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{padding-bottom:20px;color:var(--muted);max-width:60ch}
+.ftr{border-top:1px solid var(--line);padding-block:56px 36px;overflow:hidden}
+.ftr-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.2fr;gap:30px}
+@media(max-width:860px){.ftr-grid{grid-template-columns:1fr 1fr}}@media(max-width:480px){.ftr-grid{grid-template-columns:1fr}}
+.ftr h4{font:600 14px var(--body);color:var(--muted);margin-bottom:14px}
+.ftr ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:15px}
+.ftr a{text-decoration:none}.ftr a:hover{text-decoration:underline}
+.ftr p{color:var(--muted);font-size:15px;max-width:34ch}
+.ftr form{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.ftr .inp{flex:1 1 160px}
+.mega{font:800 clamp(4rem,19vw,17rem)/.82 var(--display);letter-spacing:-.05em;background-image:var(--hero-fill);background-size:72px 72px;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;margin:56px 0 0;white-space:nowrap;animation:drift 60s linear infinite;padding-bottom:.1em;text-align:center}
+.legal{margin-top:20px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+
+/* stylist */
+.dock{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:70;display:flex;align-items:center;gap:10px;padding:8px 20px 8px 8px;border-radius:99px;border:0;background:var(--btn);color:var(--on-btn);font:700 15px var(--body);cursor:pointer;box-shadow:0 14px 34px rgba(0,0,0,.4);transition:transform .25s,opacity .25s}
+.dock:hover{transform:translateY(-3px)}
+.dock-av,.ag-av{width:40px;height:40px;border-radius:50%;flex:none;overflow:hidden;position:relative;background:#141E7A}
+.dock-av svg,.ag-av svg{width:100%;height:100%;display:block}
+.dock-av::after{content:"";position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:var(--ok);border:2px solid var(--btn)}
+@media(max-width:480px){.dock span.t{display:none}.dock{padding:8px}}
+.dock.hide{opacity:0;pointer-events:none;transform:translateY(20px)}
+.agent{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:105;width:min(410px,calc(100% - 24px));height:min(680px,calc(100dvh - 24px - env(safe-area-inset-bottom,0px)));display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);overflow:hidden;transform:translateY(24px) scale(.97);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s .45s;transform-origin:bottom right}
+.agent.open{transform:none;opacity:1;visibility:visible;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.ag-h{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.ag-h div{flex:1;min-width:0}
+.ag-h b{display:block;font:800 1.05rem var(--display);letter-spacing:-.02em}
+.ag-h small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.mode{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--panel2);font-weight:700;font-size:11px;color:var(--ink)}
+.mode.live{background:var(--ok);color:#06210F}
+.ag-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+.m{max-width:88%;display:flex;flex-direction:column;gap:10px;animation:rise .4s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.m.u{align-self:flex-end}
+.bub{padding:11px 15px;border-radius:18px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.b .bub{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:6px}
+.m.u .bub{background:var(--btn);color:var(--on-btn);border-bottom-right-radius:6px}
+.typing{display:inline-flex;gap:5px;padding:14px 16px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1.1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{40%{transform:translateY(-5px);opacity:.4}}
+.status{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.status::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--focus);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rec{display:grid;grid-template-columns:64px 1fr;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;align-items:center}
+.rec .th{width:64px;height:76px;border-radius:10px;background:radial-gradient(circle at 50% 30%,var(--tile1),var(--tile2));position:relative;overflow:hidden}
+.rec .th .art{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px)}
+.rec b{display:block;font:700 15px var(--display);letter-spacing:-.01em}
+.rec small{color:var(--muted);font-size:13px}
+.rec .row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.rec .pr{font:700 14px var(--display);margin-right:auto}
+.rec button{padding:7px 12px;border-radius:99px;font:600 12.5px var(--body);cursor:pointer;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+.rec button.a{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.sug{display:flex;gap:8px;flex-wrap:wrap}
+.sug button{padding:9px 14px;border-radius:99px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 13.5px var(--body);cursor:pointer;text-align:left;transition:border-color .2s}
+.sug button:hover{border-color:var(--ink)}
+.ag-f{padding:12px 14px calc(12px);border-top:1px solid var(--line);background:var(--panel)}
+.ag-in{display:flex;gap:8px}
+.ag-in .inp{border-radius:99px;padding-inline:18px}
+.send{width:48px;height:48px;flex:none;border-radius:50%;border:0;background:var(--btn);color:var(--on-btn);cursor:pointer;display:grid;place-items:center}
+.send[disabled]{opacity:.5}
+.ag-note{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:var(--muted)}
+.ag-note a{color:var(--muted)}
+
+/* overlays */
+.veil{position:fixed;inset:0;z-index:100;background:rgba(4,7,30,.66);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+.veil.on{opacity:1;visibility:visible;transition:opacity .3s}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:110;width:min(440px,100%);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;transform:translateX(104%);visibility:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s .45s;box-shadow:var(--shadow);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.drawer.open{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.dr-h{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+.dr-h h2{font-size:1.5rem}
+.ship{padding:14px 20px;background:var(--bg2);font-size:14px}
+.ship .bar{height:8px;border-radius:99px;background:var(--line);margin-top:8px;overflow:hidden}
+.ship .bar i{display:block;height:100%;width:0;background:var(--lapis);border-radius:99px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.dr-b{flex:1;overflow-y:auto;padding:8px 20px}
+.line{display:grid;grid-template-columns:72px 1fr auto;gap:14px;padding:16px 0;border-bottom:1px solid var(--line);animation:rise .4s both}
+.thumb{background:radial-gradient(circle at 50% 30%,var(--tile1),var(--tile2));border-radius:12px;padding:6px;height:90px}.thumb .art{width:100%;height:100%}
+.line-n{font:700 15px var(--display)}.line-s{font-size:13px;color:var(--muted);margin-bottom:8px}
+.line-r{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;font-variant-numeric:tabular-nums}
+.lnk{background:none;border:0;padding:0;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer}
+.qty{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:999px}
+.qty button{width:32px;height:32px;border:0;background:none;color:var(--ink);font-size:18px;cursor:pointer;border-radius:50%}
+.qty span{min-width:24px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.cart-empty{padding:56px 8px;text-align:center;display:grid;gap:14px;justify-items:center;color:var(--muted)}
+.dr-f{padding:16px 20px 20px;border-top:1px solid var(--line);display:grid;gap:12px;background:var(--bg)}
+.promo{display:flex;gap:8px}
+.msg{font-size:13px}.msg.ok{color:var(--ok)}.msg.bad{color:var(--err)}
+.tot{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.tot.big{font:800 21px var(--display);padding-top:10px;border-top:1px dashed var(--line);letter-spacing:-.02em}
+.modal{position:fixed;z-index:120;left:50%;top:50%;width:min(980px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;background:var(--bg);color:var(--ink);border-radius:26px;border:1px solid var(--line);box-shadow:var(--shadow);transform:translate(-50%,-46%) scale(.97);opacity:0;visibility:hidden;transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s .4s}
+.modal.open{transform:translate(-50%,-50%);opacity:1;visibility:visible;transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.x{position:absolute;top:14px;right:14px;z-index:3;background:var(--bg)}
+.qv-grid{display:grid;grid-template-columns:1fr 1fr}@media(max-width:720px){.qv-grid{grid-template-columns:1fr}}
+.qv-art{background:radial-gradient(circle at 50% 30%,var(--tile1),var(--tile2));padding:28px;display:grid;place-items:center;min-height:340px;position:relative;overflow:hidden}
+.qv-art .layer{position:absolute;inset:0}
+.qv-art .layer .art{width:min(310px,78%);margin-top:0;filter:drop-shadow(0 18px 18px rgba(10,15,51,.3))}
+.qv-info{padding:clamp(22px,4vw,38px);display:flex;flex-direction:column;gap:14px;min-width:0}
+.qv-info h3{font-size:2.2rem;font-weight:800;line-height:1;letter-spacing:-.03em}
+.spec{display:grid;gap:6px;margin:0;font-size:14px}.spec div{display:flex;gap:10px}.spec dt{font-weight:700;min-width:70px}.spec dd{margin:0;color:var(--muted)}
+fieldset{border:0;padding:0;margin:0}legend{font:700 13px var(--body);margin-bottom:8px;padding:0}
+.szs{display:flex;gap:8px;flex-wrap:wrap}
+.sz{min-width:46px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 14px var(--body);cursor:pointer}
+.sz[aria-pressed="true"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.cws{display:flex;gap:10px;align-items:center}
+.cw{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.cw[aria-pressed="true"]{outline:3px solid var(--focus);outline-offset:2px}
+.qv-act{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.ck-grid{display:grid;grid-template-columns:1.35fr 1fr}@media(max-width:820px){.ck-grid{grid-template-columns:1fr}}
+.ck-main{padding:clamp(22px,4vw,38px);min-width:0}
+.ck-side{padding:clamp(22px,4vw,38px);background:var(--bg2);border-radius:0 26px 26px 0;min-width:0}@media(max-width:820px){.ck-side{border-radius:0 0 26px 26px}}
+.ck-main h2{font-size:2rem;margin-bottom:6px}
+.stepper{display:flex;gap:14px;list-style:none;padding:0 48px 0 0;margin:0 0 22px;font-size:13px;font-weight:700;flex-wrap:wrap}
+.stepper li{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.stepper li::before{content:attr(data-n);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);font-size:12px}
+.stepper li[aria-current="step"]{color:var(--ink)}
+.stepper li[aria-current="step"]::before{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
+.stepper li.done::before{content:"✓";background:var(--ok);border-color:var(--ok);color:#04210F}
+.fld{display:grid;gap:6px;margin-bottom:14px}.fld label{font:600 13px var(--body)}
+.fld small{display:none;color:var(--err);font-size:13px}.fld.bad small{display:block}.fld.bad .inp,.fld.bad .phone{border-color:var(--err)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:520px){.row2{grid-template-columns:1fr}}
+.phone{display:flex;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.phone span{padding:13px 12px;background:var(--panel2);font-weight:700;font-size:15px}
+.phone .inp{border:0;border-radius:0;flex:1;min-width:0;background:transparent}
+.phone:focus-within{border-color:var(--focus)}
+.pms{display:grid;gap:10px;margin-block:16px}
+.pm{display:flex;gap:12px;align-items:flex-start;padding:15px;border:1.5px solid var(--line);border-radius:14px;background:var(--panel);cursor:pointer}
+.pm:has(input:checked){border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.pm.off{opacity:.5;cursor:not-allowed}.pm input{margin-top:4px;accent-color:var(--lapis)}
+.pm b{display:block}.pm small{color:var(--muted);font-size:13px}
+.paybox{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:16px;font-size:14px;color:var(--muted);margin-bottom:16px;display:grid;gap:8px}
+.acct{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;color:var(--ink)}
+.acct b{font:700 20px var(--display);letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.ck-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+.busy{position:relative;color:transparent!important}
+.busy::after{content:"";position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;border:3px solid rgba(10,15,51,.25);border-top-color:var(--on-btn);animation:spin .8s linear infinite}
+.sum-list{list-style:none;margin:16px 0;padding:0;display:grid;gap:10px;font-size:14px}
+.sum-list li{display:flex;justify-content:space-between;gap:12px}.sum-list em{display:block;font-style:normal;color:var(--muted);font-size:12.5px}.sum-list b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.done{text-align:center;display:grid;gap:14px;justify-items:center;padding-block:10px}
+.tick{width:84px;height:84px;border-radius:50%;background:var(--ok);display:grid;place-items:center;animation:pop .6s}
+.tick svg{width:44px;height:44px}.tick path{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .6s .25s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.ordno{font:800 1.5rem var(--display);letter-spacing:.08em;padding:8px 18px;border:2px dashed var(--line);border-radius:12px}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:200;translate:-50% 30px;opacity:0;max-width:calc(100% - 32px);padding:12px 20px;border-radius:99px;background:var(--btn);color:var(--on-btn);font:600 14px var(--body);pointer-events:none;transition:translate .35s,opacity .35s}
+.toast.on{translate:-50% 0;opacity:1}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="wob" x="-4%" y="-4%" width="108%" height="108%"><feTurbulence type="fractalNoise" baseFrequency=".032" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4.5" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+
+<header class="hdr" id="hdr"><div class="wrap hdr-in">
+  <a class="brand" href="#top" aria-label="Adire &amp; Co. home">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="17" r="10.500" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="17" r="5" fill="var(--kola)"/></svg>
+    <span>Adire &amp; Co.</span>
+  </a>
+  <nav class="nav" aria-label="Main"><a href="#shop">Shop</a><a href="#cloths">The cloths</a><a href="#process">How it is made</a><a href="#delivery">Delivery</a></nav>
+  <div class="hdr-act">
+    <button class="icon-btn" id="theme" aria-label="Switch light or dark theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
+    <button class="cart-btn" id="cartBtn" aria-label="Open your cart"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span class="hide-sm">Cart</span><b id="cartN" hidden>0</b></button>
+  </div>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap hero-grid">
+  <div class="hero-copy">
+    <h1 class="cloth-h">Cloth<br>with a<br>hometown.</h1>
+    <p class="lede">Kaftans, shirts, wrap dresses and yardage cut from adire dyed in Abeokuta and Ankara printed for the owambe. Sewn in Lagos. Delivered to all 36 states and the FCT.</p>
+    <div class="cta-row"><a class="btn btn-main" href="#shop">Shop the collection</a><button class="btn btn-line" id="heroAsk" type="button">Ask the stylist</button></div>
+    <ul class="facts"><li>Made to measure in 5 to 7 days</li><li>7-day exchange</li><li>Pay on delivery in Lagos</li></ul>
+  </div>
+  <div class="stage-wrap">
+    <div class="stage" id="stage" role="img" aria-label="An adire kaftan that changes colour and pattern when you tap it"><div id="stageArt"></div><p class="cap" id="stageCap"></p></div>
+    <div class="dyes" id="dyes" role="group" aria-label="Choose a colourway"></div>
+    <p class="hint">Tap the cloth to re-dye it</p>
+  </div>
+</div></section>
+
+<section class="rib" id="cloths"><div class="wrap">
+  <div class="rib-h"><h2>Seven cloths, seven hometowns</h2><p class="sub" style="margin:0">Tap a cloth to see every piece we make in it.</p></div>
+  <div class="tiles" id="tiles"></div>
+</div></section>
+
+<section class="sec" id="shop" style="padding-top:clamp(20px,4vw,40px)"><div class="wrap">
+  <div class="sec-top"><div><h2>The collection</h2><p class="sub">Twelve pieces. Hover or touch a garment to see it dyed in a second colourway.</p></div></div>
+  <div class="toolbar">
+    <div class="chips" id="chips" role="group" aria-label="Filter by category"></div>
+    <div class="tools"><input class="inp" id="q" type="search" placeholder="Search Eleko, kaftan, Ankara" aria-label="Search the collection"><select class="inp" id="sort" aria-label="Sort products"><option value="featured">Featured</option><option value="lo">Price: low to high</option><option value="hi">Price: high to low</option></select></div>
+  </div>
+  <p class="count" id="count" aria-live="polite"></p>
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty" hidden>Nothing matches that search. Try “kaftan” or ask the stylist.</p>
+</div></section>
+
+<section class="sec proc" id="process"><div class="wrap">
+  <h2>How an adire cloth is made</h2><p class="sub">Three steps, repeated by hand in Abeokuta. None of them can be rushed.</p>
+  <div class="proc-grid" id="procGrid">
+    <div><div class="scene s1"><svg class="reveal" viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="paste" pathLength="1" d="M30 40c25-20 45 20 70 0s45-20 70 0"/><path class="paste" pathLength="1" d="M30 78c25-20 45 20 70 0s45-20 70 0"/><path class="paste" pathLength="1" d="M30 116c25-20 45 20 70 0s45-20 70 0"/></svg></div><h3>Resist</h3><p>Patterns are drawn in cassava paste, or tied and stitched with raffia, so the dye cannot reach those parts.</p></div>
+    <div><div class="scene"><div class="dip" aria-hidden="true"></div><div class="cloth-d" aria-hidden="true"></div></div><h3>Dye</h3><p>The cloth goes into the indigo pit again and again. The colour deepens each time it meets the air.</p></div>
+    <div><div class="scene" id="revealScene"></div><h3>Reveal</h3><p>Once dry, the paste is cracked and scraped away. The pattern appears in the cloth’s own pale ground.</p></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="wrap">
+  <h2>Worn in Enugu, Kano and Ibadan</h2>
+  <div class="voices">
+    <figure class="v"><span class="town">Enugu</span><p>The Eleko kaftan reached me in three days and fitted perfectly. I have already worn it to two weddings.</p><footer>Chioma Okeke</footer></figure>
+    <figure class="v"><span class="town">Kano</span><p>I ordered on WhatsApp at night. My Babanriga was at my door by Thursday, and the embroidery is very clean.</p><footer>Aliyu Sani</footer></figure>
+    <figure class="v"><span class="town">Ibadan</span><p>An adire shirt that has not faded after two washes. Cold water, dry in the shade, just like their card says.</p><footer>Bukola Adeyemi</footer></figure>
+  </div>
+</div></section>
+
+<section class="sec" id="delivery" style="padding-top:0"><div class="wrap del">
+  <div><h2>Delivery across Nigeria</h2>
+    <div class="tbl"><table><thead><tr><th>Where</th><th>Fee</th><th>Arrives in</th></tr></thead><tbody>
+      <tr><td>Lagos</td><td>₦2,500</td><td>1–2 working days</td></tr>
+      <tr><td>Ogun, Oyo, Osun, Ondo, Ekiti, Edo</td><td>₦3,500</td><td>2–3 working days</td></tr>
+      <tr><td>FCT Abuja, Kwara, Kogi, Niger, Nasarawa, Plateau</td><td>₦4,000</td><td>3–4 working days</td></tr>
+      <tr><td>South-East and South-South states</td><td>₦4,200</td><td>3–5 working days</td></tr>
+      <tr><td>North-East and North-West states</td><td>₦4,800</td><td>4–6 working days</td></tr></tbody></table></div>
+    <p class="mini" style="margin-top:12px">Orders of ₦75,000 and above ship free to every state. Made-to-measure pieces add 5 to 7 working days.</p></div>
+  <div><h3 style="font-size:1.6rem;font-weight:800;letter-spacing:-.02em">Ways to pay</h3>
+    <ul class="pays"><li><b>Card</b><span>Visa, Mastercard and Verve on a secure payment page.</span></li><li><b>Bank transfer</b><span>Send to our account and we confirm within minutes.</span></li><li><b>Pay on delivery</b><span>Lagos only. Check your parcel, then pay the rider.</span></li><li><b>WhatsApp order</b><span>Send us the piece and your size, and we will guide you.</span></li></ul></div>
+</div></section>
+
+<section class="sec" style="padding-top:0"><div class="wrap faq">
+  <div><h2>Questions we get every day</h2></div>
+  <div>
+    <details open><summary>How do I choose my size?</summary><p>Each piece comes in S to XXL. Between sizes, go up for kaftans and down for fitted shirts. For an exact fit, order made-to-measure and send your chest, waist and length in inches.</p></details>
+    <details><summary>Will the indigo run in the wash?</summary><p>Real indigo softens with every wash, which is part of its beauty. Wash the first few times in cold water by hand, inside out, and dry in the shade.</p></details>
+    <details><summary>What if it does not fit?</summary><p>You have 7 days from delivery to exchange for another size. The piece must be unwashed and unworn. Message us with your order number.</p></details>
+    <details><summary>Can you deliver to my state?</summary><p>Yes. We deliver to all 36 states and the FCT. You will get a WhatsApp message with tracking details as soon as your parcel leaves Lagos.</p></details>
+  </div>
+</div></section>
+</main>
+
+<footer class="ftr"><div class="wrap">
+  <div class="ftr-grid">
+    <div><p>Adire and Ankara for people who wear culture every day. Dyed in Abeokuta. Sewn in Lagos.</p></div>
+    <div><h4>Shop</h4><ul><li><a href="#shop" data-cat="Women">Women</a></li><li><a href="#shop" data-cat="Men">Men</a></li><li><a href="#shop" data-cat="Fabric">Fabric by the yard</a></li><li><a href="#shop" data-cat="Kids">Kids</a></li></ul></div>
+    <div><h4>Visit and call</h4><ul><li>Showroom: Lekki Phase 1, Lagos</li><li>Pop-up: Wuse 2, Abuja</li><li>+234 809 000 0000</li><li>hello@adireandco.ng</li></ul></div>
+    <div><h4>New drops on WhatsApp</h4><p>Be first to see new patterns.</p><form id="news"><label for="nph" style="position:absolute;left:-9999px">WhatsApp number</label><input class="inp" id="nph" type="tel" placeholder="0803 000 0000" autocomplete="tel"><button class="btn btn-main" type="submit">Join</button></form></div>
+  </div>
+  <p class="mega" aria-hidden="true">Adire &amp; Co.</p>
+  <div class="legal"><span>© 2026 Adire &amp; Co. Mon–Sat, 9am–7pm WAT.</span><span>Sample project built at Create It Yourself Academy.</span></div>
+</div></footer>
+
+<button class="dock" id="dock" aria-expanded="false" aria-controls="agent"><span class="dock-av" id="dockAv"></span><span class="t">Ask the stylist</span></button>
+
+<section class="agent" id="agent" role="dialog" aria-label="Ronke, AI stylist" aria-hidden="true">
+  <div class="ag-h"><span class="ag-av" id="agAv"></span><div><b>Ronke</b><small>AI stylist · <span class="mode" id="mode">Demo replies</span></small></div><button class="icon-btn" id="agX" aria-label="Close the stylist">✕</button></div>
+  <div class="ag-body" id="msgs" aria-live="polite"></div>
+  <div class="ag-f"><form class="ag-in" id="agForm"><label for="agIn" style="position:absolute;left:-9999px">Message Ronke</label><input class="inp" id="agIn" autocomplete="off" placeholder="Tell me the occasion and your budget"><button class="send" id="agSend" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+    <p class="ag-note"><span id="agNote">AI can make mistakes. Check sizes before you pay.</span><a id="agWa" href="#" target="_blank" rel="noopener">Talk to a person</a></p></div>
+</section>
+
+<div class="veil" id="veil"></div>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drT">
+  <div class="dr-h"><h2 id="drT">Your cart</h2><button class="icon-btn" data-close aria-label="Close cart">✕</button></div>
+  <div class="ship" id="shipBox"><span id="shipMsg"></span><div class="bar"><i id="shipBar"></i></div></div>
+  <div class="dr-b" id="cartItems"></div>
+  <div class="dr-f" id="cartFoot">
+    <form class="promo" id="promoForm"><input class="inp" id="promo" placeholder="Promo code (try ADIRE10)" aria-label="Promo code" autocomplete="off"><button class="btn btn-main btn-sm" type="submit">Apply</button></form>
+    <p class="msg" id="promoMsg" aria-live="polite"></p>
+    <div class="tot"><span>Subtotal</span><b id="cSub"></b></div>
+    <div class="tot" id="cDiscRow" hidden><span>Promo ADIRE10</span><b id="cDisc"></b></div>
+    <p class="mini">Delivery is worked out at checkout from your state.</p>
+    <button class="btn btn-main btn-block" id="checkoutBtn">Checkout</button>
+  </div>
+</aside>
+
+<div class="modal" id="qv" role="dialog" aria-modal="true" aria-labelledby="qvT"><button class="icon-btn x" data-close aria-label="Close">✕</button><div class="qv-grid" id="qvBody"></div></div>
+
+<div class="modal" id="ck" role="dialog" aria-modal="true" aria-labelledby="ckT">
+  <button class="icon-btn x" data-close aria-label="Close checkout">✕</button>
+  <div class="ck-grid" id="ckGrid">
+    <div class="ck-main">
+      <ol class="stepper" id="stepper"><li data-n="1">Details</li><li data-n="2">Payment</li><li data-n="3">Done</li></ol>
+      <form data-step="1" id="f1" novalidate>
+        <h2 id="ckT">Where should we deliver?</h2><p class="mini" style="margin-bottom:18px">We send updates by WhatsApp, so use a number that has it.</p>
+        <div class="fld" id="w-name"><label for="f-name">Full name</label><input class="inp" id="f-name" autocomplete="name" placeholder="Amaka Nwosu"><small>Enter your full name.</small></div>
+        <div class="row2"><div class="fld" id="w-phone"><label for="f-phone">WhatsApp number</label><div class="phone"><span>+234</span><input class="inp" id="f-phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="803 000 0000"></div><small>Enter a valid Nigerian number, like 0803 000 0000.</small></div><div class="fld"><label for="f-email">Email (optional)</label><input class="inp" id="f-email" type="email" autocomplete="email" placeholder="you@example.com"></div></div>
+        <div class="fld" id="w-addr"><label for="f-addr">Delivery address</label><input class="inp" id="f-addr" autocomplete="street-address" placeholder="House number, street, area"><small>Enter the address for delivery.</small></div>
+        <div class="fld" id="w-state"><label for="f-state">State</label><select class="inp" id="f-state" autocomplete="address-level1"><option value="">Choose your state</option></select><small>Choose a state so we can price delivery.</small></div>
+        <div class="ck-actions"><button class="btn btn-main" type="submit">Continue to payment</button></div>
+      </form>
+      <div data-step="2" hidden>
+        <h2>How would you like to pay?</h2>
+        <div class="pms" id="pms" role="radiogroup" aria-label="Payment method">
+          <label class="pm"><input type="radio" name="pm" value="card" checked><span><b>Card</b><small>Visa, Mastercard or Verve</small></span></label>
+          <label class="pm"><input type="radio" name="pm" value="transfer"><span><b>Bank transfer</b><small>Pay to our account, we confirm in minutes</small></span></label>
+          <label class="pm" id="pmPod"><input type="radio" name="pm" value="pod"><span><b>Pay on delivery</b><small id="podNote">Lagos only</small></span></label>
+        </div>
+        <div class="paybox" id="payInfo"></div>
+        <div class="ck-actions"><button class="btn btn-line" id="backBtn" type="button">Back</button><button class="btn btn-main" id="payBtn" type="button"></button></div>
+      </div>
+      <div data-step="3" hidden id="ckDone"></div>
+    </div>
+    <aside class="ck-side" id="ckSide"><h3 style="font-size:1.3rem;font-weight:800">Order summary</h3><ul class="sum-list" id="sumItems"></ul>
+      <div class="tot"><span>Subtotal</span><b id="sSub"></b></div><div class="tot" id="sDiscRow" hidden><span>Promo</span><b id="sDisc"></b></div><div class="tot"><span>Delivery</span><b id="sShip"></b></div><div class="tot big"><span>Total</span><span id="sTotal"></span></div></aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const fmt=n=>'₦'+Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const WA='2348090000000',FREE=75000;
+const wa=t=>'https://wa.me/'+WA+'?text='+encodeURIComponent(t);
+let uid=0,tt;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)};
+
+/* ---------- cloth: colourways, patterns, garments ---------- */
+const CW={indigo:['#1B2A7A','#F3EEDF','#F2A51F'],cream:['#F3EEDF','#1B2A7A','#C9541C'],teal:['#0F5F5B','#F3EEDF','#F2A51F'],marigold:['#F2A51F','#14205F','#FFF4D6'],oxblood:['#7B1F2C','#F3EEDF','#F2A51F'],night:['#15151D','#E7C068','#F3EEDF'],orange:['#D9531E','#FFF2D6','#14205F'],green:['#1E6B3C','#F3EEDF','#F2A51F'],stone:['#F3EEDF','#B7B09B','#B7B09B']};
+const PAT={
+  eleko:(i,[a,b,c])=>`<pattern id="${i}" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="${a}"/><circle cx="6" cy="6" r="2.6" fill="${b}"/><circle cx="18" cy="18" r="2.6" fill="${b}"/><path d="M18 3v6M15 6h6M6 15v6M3 18h6" stroke="${c}" stroke-width="1.3" fill="none"/></pattern>`,
+  oloba:(i,[a,b,c])=>`<pattern id="${i}" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="32" height="32" fill="${a}"/><path d="M16 2L30 16 16 30 2 16Z M16 8L24 16 16 24 8 16Z" fill="none" stroke="${b}" stroke-width="1.5"/><circle cx="16" cy="16" r="2.2" fill="${c}"/><circle cx="0" cy="0" r="2" fill="${b}"/><circle cx="32" cy="0" r="2" fill="${b}"/><circle cx="0" cy="32" r="2" fill="${b}"/><circle cx="32" cy="32" r="2" fill="${b}"/></pattern>`,
+  ibadandun:(i,[a,b,c])=>`<pattern id="${i}" width="36" height="36" patternUnits="userSpaceOnUse"><rect width="36" height="36" fill="${a}"/><circle cx="18" cy="18" r="14" fill="none" stroke="${b}" stroke-width="1.6"/><circle cx="18" cy="18" r="9" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="18" cy="18" r="4" fill="${b}"/><circle cx="0" cy="0" r="5" fill="none" stroke="${b}" stroke-width="1.2"/><circle cx="36" cy="0" r="5" fill="none" stroke="${b}" stroke-width="1.2"/><circle cx="0" cy="36" r="5" fill="none" stroke="${b}" stroke-width="1.2"/><circle cx="36" cy="36" r="5" fill="none" stroke="${b}" stroke-width="1.2"/></pattern>`,
+  ankara:(i,[a,b,c])=>`<pattern id="${i}" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="${a}"/><circle cx="20" cy="20" r="14" fill="${b}"/><circle cx="20" cy="20" r="9" fill="${a}"/><circle cx="20" cy="20" r="4.5" fill="${c}"/><path d="M0 0h9a9 9 0 0 1-9 9z M40 40h-9a9 9 0 0 1 9-9z" fill="${c}"/><path d="M40 0v9a9 9 0 0 1-9-9z M0 40v-9a9 9 0 0 1 9 9z" fill="${b}"/></pattern>`,
+  asooke:(i,[a,b,c])=>`<pattern id="${i}" width="28" height="28" patternUnits="userSpaceOnUse"><rect width="28" height="28" fill="${a}"/><rect width="28" height="8" fill="${b}"/><rect y="10" width="28" height="2" fill="${c}"/><rect y="14" width="28" height="4" fill="${b}" opacity=".7"/><rect y="20" width="28" height="2" fill="${c}"/><path d="M4 0v8M12 0v8M20 0v8" stroke="${a}" stroke-width="1" opacity=".55"/></pattern>`,
+  akwete:(i,[a,b,c])=>`<pattern id="${i}" width="30" height="20" patternUnits="userSpaceOnUse"><rect width="30" height="20" fill="${a}"/><path d="M0 5L7.5 13 15 5 22.5 13 30 5" fill="none" stroke="${b}" stroke-width="2"/><path d="M0 12L7.5 20 15 12 22.5 20 30 12" fill="none" stroke="${c}" stroke-width="1.4"/><path d="M15 0l3 3-3 3-3-3z" fill="${c}"/></pattern>`,
+  hausa:(i,[a,b,c])=>`<pattern id="${i}" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="${a}"/><path d="M3 3l4 4m0-4l-4 4M11 11l3 3m0-3l-3 3" stroke="${b}" stroke-width="1.1" fill="none"/><circle cx="12" cy="4" r="1.1" fill="${c}"/><circle cx="4" cy="12" r="1.1" fill="${c}"/></pattern>`
+};
+const PN={eleko:'Adire Eleko',oloba:'Oloba',ibadandun:'Ibadandun',ankara:'Ankara',asooke:'Aso Oke',akwete:'Akwete',hausa:'Hausa embroidery'};
+const TOWN={eleko:'Abeokuta',oloba:'Abeokuta',ibadandun:'Ibadan',ankara:'Lagos prints',asooke:'Iseyin',akwete:'Abia State',hausa:'Kano'};
+const STORY={eleko:'Dots and crosses painted freehand in cassava paste.',oloba:'Nested diamonds, set out with stitching before the dye pit.',ibadandun:'Spirals and circles from Ibadan’s adire makers.',ankara:'Bold double-sided wax print worn at every owambe.',asooke:'Narrow strips woven on a loom, sewn edge to edge.',akwete:'Zigzag bands from the Igbo weavers of Abia.',hausa:'Hand-stitched embroidery from the north.'};
+const KAF='M70 22Q100 42 130 22L188 54 176 108 146 92 148 228H52L54 92 24 108 12 54Z';
+function piece(d,pid,gid,extra=''){const c='c'+(++uid);return `<clipPath id="${c}"><path d="${d}"/></clipPath><g clip-path="url(#${c})"><rect x="-10" y="-10" width="220" height="260" fill="url(#${pid})" filter="url(#wob)"/></g><path d="${d}" fill="none" stroke="rgba(0,0,0,.32)" stroke-width="1.2" stroke-linejoin="round"/><path d="${d}" fill="url(#${gid})"/>${extra}`}
+const ln=(d,w=1.6,o=.3)=>`<path d="${d}" fill="none" stroke="rgba(0,0,0,${o})" stroke-width="${w}" stroke-linecap="round"/>`;
+const dots=pts=>pts.map(y=>`<circle cx="100" cy="${y}" r="2.2" fill="rgba(0,0,0,.4)"/>`).join('');
+const SH={
+  kaftan:(p,g)=>piece(KAF,p,g,ln('M82 24Q100 60 118 24',2,.4)+ln('M100 52V112',1.4,.22)),
+  dress:(p,g)=>piece('M78 16H88Q100 46 112 16H122L138 66 128 98 170 228H30L72 98 62 66Z',p,g,ln('M72 98H128',1.6,.3)+ln('M88 16Q100 46 112 16',1.6,.35)),
+  shirt:(p,g)=>piece('M66 20L100 40 134 20 174 48 162 94 144 82V182H56V82L38 94 26 48Z',p,g,ln('M66 20L100 54 134 20',1.8,.35)+ln('M100 54V182',1.2,.3)+dots([76,100,124,148,170])),
+  skirt:(p,g)=>piece('M64 22H136L172 226H28Z',p,g,ln('M64 38H136',1.8,.3)+ln('M100 38V226',1.2,.18)),
+  set:(p,g)=>piece('M74 14Q100 34 126 14L148 38 138 64 130 58 150 102H50L70 58 62 64 52 38Z',p,g,ln('M82 16Q100 42 118 16',1.8,.35))+piece('M58 110H142L168 228H32Z',p,g,ln('M58 124H142',1.6,.25)),
+  kids:(p,g)=>`<g transform="translate(30 56) scale(.7)">${piece('M74 14Q100 34 126 14L148 38 138 64 130 58 150 102H50L70 58 62 64 52 38Z',p,g)}${piece('M58 110H142L168 228H32Z',p,g)}</g>`,
+  yard:(p,g)=>piece('M20 52Q100 30 180 52V198Q100 220 20 198Z',p,g,ln('M20 96Q100 74 180 96',1.4,.18)+ln('M20 146Q100 124 180 146',1.4,.18)+`<rect x="126" y="166" width="46" height="20" rx="4" fill="#F3EEDF"/><text x="149" y="180" text-anchor="middle" font-size="9" font-family="sans-serif" font-weight="700" fill="#14205F">6 YARDS</text>`),
+  gele:(p,g)=>piece('M26 150Q14 84 66 62 96 16 140 46 192 66 172 140 154 192 100 182 48 194 26 150Z',p,g,ln('M44 130Q90 90 160 120',1.8,.28)+ln('M52 154Q100 120 168 150',1.8,.28)+ln('M70 84Q110 60 138 76',1.8,.28)),
+  tote:(p,g)=>ln('M68 84Q68 28 100 28 132 28 132 84',6,.5)+piece('M42 84H158L170 214H30Z',p,g,`<rect x="68" y="132" width="64" height="44" rx="3" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.4"/>`),
+  agbada:(p,g,q)=>piece('M62 18Q100 44 138 18L198 70 188 126 152 104 164 230H36L48 104 12 126 2 70Z',p,g)+piece('M80 22Q100 52 120 22L128 230H72Z',q,g,ln('M80 22Q100 52 120 22',2,.4)),
+  babanriga:(p,g,q)=>piece(KAF,p,g)+piece('M82 24Q100 46 118 24V92Q100 106 82 92Z',q,g,ln('M82 24Q100 46 118 24',2,.35))
+};
+function art(p,o={}){
+  const n=++uid,pid='p'+n,qid='q'+n,gid='g'+n,c=CW[o.cw||p.cw],k=o.pat||p.pat,sw=[c[1],c[0],c[2]];
+  return `<svg class="art" viewBox="0 0 200 240" role="img" aria-label="${esc(p.name)}" xmlns="http://www.w3.org/2000/svg"><defs>${PAT[k](pid,c)}${PAT[k](qid,sw)}<linearGradient id="${gid}" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".3" stop-color="#fff" stop-opacity=".14"/><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></linearGradient></defs><ellipse cx="100" cy="233" rx="64" ry="5" fill="#000" opacity=".16"/>${SH[p.type](pid,gid,qid)}</svg>`;
+}
+function swatch(k,cwk){const i='s'+(++uid);return `<svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${PAT[k](i,CW[cwk])}</defs><rect x="-6" y="-6" width="132" height="102" fill="url(#${i})" filter="url(#wob)"/></svg>`}
+const cwName=k=>k[0].toUpperCase()+k.slice(1);
+
+/* ---------- products ---------- */
+const P=[
+ {id:1,name:'Eleko Kaftan',cat:'Women',type:'kaftan',pat:'eleko',cws:['indigo','teal'],price:38500,tag:'Bestseller',aud:'W',occ:['casual','church','owambe'],why:'airy and long, so it stays cool through a full day',note:'Hand-painted adire from Abeokuta',desc:'A loose, long kaftan with a V-neck and wide sleeves. The dots and crosses are painted in cassava paste, then dipped in indigo.',spec:'100% cotton adire. Wash cold, dry in the shade.'},
+ {id:2,name:'Oloba Wrap Dress',cat:'Women',type:'dress',pat:'oloba',cws:['cream','oxblood'],price:46000,tag:'New',aud:'W',occ:['office','date','owambe','church'],why:'a clean wrap waist that works from the office to dinner',note:'Diamond motifs, wrap waist',desc:'A midi wrap dress with a tie waist and short sleeves. Nested diamonds in indigo on a natural cream ground.',spec:'Cotton adire, lined bodice. Cold hand wash.'},
+ {id:3,name:'Ibadandun Button Shirt',cat:'Men',type:'shirt',pat:'ibadandun',cws:['teal','indigo'],price:28000,tag:'',aud:'M',occ:['casual','office','date'],why:'sharp enough for Friday at work, easy enough for the weekend',note:'Spiral motifs, short sleeve',desc:'A straight-cut short-sleeve shirt with a soft collar. Circles and spirals dyed in deep teal.',spec:'Cotton adire. Wash inside out, cold.'},
+ {id:4,name:'Adire Yardage',cat:'Fabric',type:'yard',pat:'eleko',cws:['indigo','oxblood'],price:32000,tag:'6 yards',aud:'U',occ:['tailor','gift'],why:'six yards of Eleko for your own tailor to cut',note:'Cloth for your tailor',desc:'Six yards of hand-dyed Eleko cloth, about 44 inches wide. Enough for a kaftan, a shirt or a wrapper and blouse.',spec:'Pre-washed. Colour will soften with use.'},
+ {id:5,name:'Ankara Peplum Set',cat:'Women',type:'set',pat:'ankara',cws:['orange','teal'],price:54500,tag:'Few left',aud:'W',occ:['owambe','graduation','date'],why:'a fitted peplum top and flared skirt that photograph beautifully',note:'Peplum top and flared skirt',desc:'A fitted peplum top with a flared midi skirt, cut from bold wax print. Made to order in your size.',spec:'Ankara wax print cotton. Zip back.'},
+ {id:6,name:'Babanriga Classic',cat:'Men',type:'babanriga',pat:'hausa',cws:['cream','night'],price:85000,tag:'Embroidered',aud:'M',occ:['eid','owambe','church'],why:'the flowing gown with hand-stitched chest embroidery, right for Eid and weddings',note:'Hausa gown with chest embroidery',desc:'The flowing Hausa gown, with hand-stitched embroidery across the chest. A favourite for Eid, weddings and Fridays.',spec:'Cotton blend. Dry clean or gentle hand wash.'},
+ {id:7,name:'Akwete Statement Gele',cat:'Accessories',type:'gele',pat:'akwete',cws:['marigold','oxblood'],price:18500,tag:'',aud:'W',occ:['owambe','gift'],why:'a pre-folded gele that ties in minutes and finishes any owambe look',note:'Pre-folded headwrap',desc:'A stiff, pre-folded gele in an Akwete-inspired zigzag weave. Tie in minutes and look like you spent an hour.',spec:'Stiffened fabric. Spot clean only.'},
+ {id:8,name:'Aso Oke Tote',cat:'Accessories',type:'tote',pat:'asooke',cws:['night','indigo'],price:26000,tag:'',aud:'U',occ:['gift','office','casual'],why:'hand-woven Aso Oke strips on a bag that fits a laptop and lunch',note:'Woven strips in gold',desc:'A sturdy tote lined in cotton, with hand-woven Aso Oke strips down the front. Fits a laptop and your lunch.',spec:'Aso Oke, cotton lining. Wipe clean.'},
+ {id:9,name:'Ankara Yardage',cat:'Fabric',type:'yard',pat:'ankara',cws:['teal','orange'],price:24000,tag:'6 yards',aud:'U',occ:['tailor','owambe','gift'],why:'colour-fast wax print, good for aso ebi when you want the same cloth for everyone',note:'Wax print for your tailor',desc:'Six yards of colour-fast Ankara wax print. Double-sided, so it looks good from both sides.',spec:'100% cotton. Wash before sewing.'},
+ {id:10,name:'Aso Oke Agbada Set',cat:'Men',type:'agbada',pat:'asooke',cws:['indigo','night'],price:120000,tag:'Wedding pick',aud:'M',occ:['owambe','graduation'],why:'a wide-sleeved agbada over a matching inner kaftan, built for the big day',note:'Three-piece with inner kaftan',desc:'A wide-sleeved agbada over a matching inner kaftan, woven from Aso Oke strips. Cap sold separately.',spec:'Hand-woven Aso Oke. Dry clean only.'},
+ {id:11,name:'Kids Ankara Set',cat:'Kids',type:'kids',pat:'ankara',cws:['marigold','teal'],price:16500,tag:'',aud:'K',occ:['owambe','church','casual'],why:'soft wax print with an elastic waist, so they can still run around',note:'Top and skirt, ages 2 to 9',desc:'A bright two-piece for little ones, cut from soft wax print. Elastic waist so they can run around.',spec:'Cotton. Machine wash cold.'},
+ {id:12,name:'Ibadandun Wrap Skirt',cat:'Women',type:'skirt',pat:'ibadandun',cws:['oxblood','teal'],price:24500,tag:'',aud:'W',occ:['office','casual','church'],why:'an ankle-length wrap skirt that dresses up with a plain top',note:'Spiral print, ankle length',desc:'An ankle-length wrap skirt with a tie waist. Wine-red adire with circles in cream.',spec:'Cotton adire. Cold hand wash.'}
+];
+P.forEach(p=>p.cw=p.cws[0]);
+const prod=id=>P.find(p=>p.id===+id);
+const sizesOf=p=>p.type==='yard'?['6 yards']:(p.type==='gele'||p.type==='tote')?['One size']:p.type==='kids'?['2-3 yrs','4-5 yrs','6-7 yrs','8-9 yrs']:['S','M','L','XL','XXL'];
+const defSize=p=>{const s=sizesOf(p);return s.length===5?'M':s[0]};
+
+/* ---------- delivery ---------- */
+const ST=['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
+const R2=['Ogun','Oyo','Osun','Ondo','Ekiti','Edo'],R3=['FCT Abuja','Kwara','Kogi','Niger','Nasarawa','Plateau'],R4=['Rivers','Delta','Bayelsa','Akwa Ibom','Cross River','Anambra','Enugu','Imo','Abia','Ebonyi'];
+const rate=s=>s==='Lagos'?2500:R2.includes(s)?3500:R3.includes(s)?4000:R4.includes(s)?4200:4800;
+const eta=s=>s==='Lagos'?'1–2 working days':R2.includes(s)?'2–3 working days':R3.includes(s)?'3–4 working days':R4.includes(s)?'3–5 working days':'4–6 working days';
+const CITY={abuja:'FCT Abuja','port harcourt':'Rivers',ph:'Rivers',ibadan:'Oyo',benin:'Edo',aba:'Abia',onitsha:'Anambra',warri:'Delta',jos:'Plateau',ilorin:'Kwara',abeokuta:'Ogun',akure:'Ondo',owerri:'Imo',calabar:'Cross River',uyo:'Akwa Ibom',maiduguri:'Borno',lekki:'Lagos',ikeja:'Lagos',yaba:'Lagos',surulere:'Lagos',asaba:'Delta',makurdi:'Benue',yola:'Adamawa'};
+function findState(t){t=t.toLowerCase();for(const k in CITY)if(new RegExp('\\b'+k+'\\b').test(t))return CITY[k];return ST.find(s=>new RegExp('\\b'+s.toLowerCase().replace('fct abuja','fct')+'\\b').test(t))||null}
+
+/* ---------- state ---------- */
+let saved=[];try{saved=JSON.parse(localStorage.getItem('adc2-cart')||'[]').filter(i=>prod(i.id)&&i.cw)}catch(e){saved=[]}
+const S={cat:'All',q:'',sort:'featured',cart:saved,promo:null,state:'',pay:'card',step:1,form:{}};
+const save=()=>{try{localStorage.setItem('adc2-cart',JSON.stringify(S.cart))}catch(e){}};
+function totals(){const sub=S.cart.reduce((s,i)=>s+prod(i.id).price*i.q,0),disc=S.promo?Math.round(sub*.1):0,free=sub>=FREE,fee=S.state?(free?0:rate(S.state)):0;return{sub,disc,free,fee,total:sub-disc+fee}}
+const io='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -6% 0px'}):null;
+const observe=()=>$$('.rv:not(.in)').forEach(el=>io?io.observe(el):el.classList.add('in'));
+
+/* ---------- hero stage: re-dye with an ink spread ---------- */
+const ST2={pat:'eleko',cw:'indigo',i:0};
+const ROT=[['eleko','indigo'],['ankara','orange'],['ibadandun','teal'],['oloba','cream'],['akwete','marigold'],['ankara','oxblood'],['eleko','oxblood']];
+const stageKaf=(pat,cw)=>art({name:'Kaftan in '+PN[pat],type:'kaftan'},{pat,cw});
+function setCap(){$('#stageCap').textContent=PN[ST2.pat]+' · '+TOWN[ST2.pat]+' · '+cwName(ST2.cw);$$('.dye').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cw===ST2.cw))}
+function dye(pat,cw,x,y){
+  ST2.pat=pat;ST2.cw=cw;setCap();
+  const host=$('#stageArt'),el=document.createElement('div');el.className='layer';el.innerHTML=stageKaf(pat,cw);
+  const old=$$('.layer',host);host.appendChild(el);
+  if(reduce||!el.animate){old.forEach(o=>o.remove());return}
+  const at=`${x??50}% ${y??55}%`;
+  el.style.clipPath=`circle(0% at ${at})`;
+  const a=el.animate([{clipPath:`circle(0% at ${at})`},{clipPath:`circle(150% at ${at})`}],{duration:1100,easing:'cubic-bezier(.5,0,.1,1)',fill:'forwards'});
+  a.onfinish=()=>{el.style.clipPath='none';a.cancel();old.forEach(o=>o.remove())};
+}
+function buildStage(){
+  $('#stageArt').innerHTML=`<div class="layer">${stageKaf(ST2.pat,ST2.cw)}</div>`;
+  $('#dyes').innerHTML=['indigo','teal','orange','oxblood','marigold','cream'].map(c=>`<button class="dye" data-cw="${c}" aria-label="${cwName(c)}" aria-pressed="false" style="background:${CW[c][0]}"></button>`).join('');
+  setCap();
+  $('#stage').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();ST2.i=(ST2.i+1)%ROT.length;const [p,c]=ROT[ST2.i];dye(p,c,(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100)});
+  $('#dyes').addEventListener('click',e=>{const b=e.target.closest('.dye');if(!b)return;e.stopPropagation();const r=b.getBoundingClientRect(),s=$('#stage').getBoundingClientRect();dye(ST2.pat,b.dataset.cw,Math.min(100,Math.max(0,(r.left+r.width/2-s.left)/s.width*100)),Math.min(100,Math.max(0,(r.top+r.height/2-s.top)/s.height*100)))});
+  let vis=true;if(io){new IntersectionObserver(es=>vis=es[0].isIntersecting).observe($('#stage'))}
+  if(!reduce)setInterval(()=>{if(!vis||document.hidden||$('#agent').classList.contains('open'))return;ST2.i=(ST2.i+1)%ROT.length;const [p,c]=ROT[ST2.i];dye(p,c,20+Math.random()*60,30+Math.random()*50)},6500);
+}
+
+/* ---------- ribbon, process, grid ---------- */
+function buildTiles(){
+  $('#tiles').innerHTML=Object.keys(PN).map(k=>`<button class="tile" data-tile="${k}"><span class="sw">${swatch(k,k==='asooke'?'night':k==='ankara'?'orange':k==='akwete'?'marigold':k==='hausa'?'cream':k==='oloba'?'cream':k==='ibadandun'?'teal':'indigo')}</span><b>${PN[k]}</b><small>${TOWN[k]}. ${STORY[k]}</small></button>`).join('');
+}
+function buildReveal(){
+  const i='rv'+(++uid),j='rw'+uid;
+  $('#revealScene').innerHTML=`<svg class="reveal" viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${PAT.eleko(i,['#1B2A7A','#F3EEDF','#F2A51F'])}${PAT.eleko(j,['#F3EEDF','#1B2A7A','#F2A51F'])}</defs><rect width="200" height="150" fill="#1B2A9A"/><rect class="scrape" width="200" height="150" fill="url(#${j})" filter="url(#wob)"/></svg>`;
+}
+const CATS=['All','Women','Men','Fabric','Accessories','Kids'];
+const renderChips=()=>{$('#chips').innerHTML=CATS.map(c=>`<button class="chip" data-chip="${c}" aria-pressed="${S.cat===c}">${c}</button>`).join('')};
+function visible(){
+  const l=P.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!S.q||(p.name+' '+PN[p.pat]+' '+p.cat+' '+p.note).toLowerCase().includes(S.q)));
+  if(S.sort==='lo')l.sort((a,b)=>a.price-b.price);else if(S.sort==='hi')l.sort((a,b)=>b.price-a.price);return l;
+}
+function cardHTML(p,i){
+  return `<article class="card rv" style="--d:${(i%4)*70}ms"><button class="card-art" data-qv="${p.id}" aria-label="Quick view: ${esc(p.name)}">${p.tag?`<span class="badge">${esc(p.tag)}</span>`:''}<span class="layer a">${art(p)}</span><span class="layer b">${art(p,{cw:p.cws[1]})}</span><span class="alt" aria-hidden="true"><i style="background:${CW[p.cws[0]][0]}"></i><i style="background:${CW[p.cws[1]][0]}"></i></span></button>
+  <div class="card-body"><p class="card-cat">${p.cat} · ${PN[p.pat]}</p><h3>${p.name}</h3><p class="note">${p.note}</p><div class="card-foot"><span class="price">${fmt(p.price)}</span><button class="add" data-add="${p.id}" aria-label="Add ${esc(p.name)} to cart">+ Add</button></div></div></article>`;
+}
+function renderGrid(){const l=visible();$('#grid').innerHTML=l.map(cardHTML).join('');$('#empty').hidden=l.length>0;$('#count').textContent=l.length+(l.length===1?' piece':' pieces');observe()}
+
+/* ---------- layers ---------- */
+const LAYERS={cart:'#drawer',qv:'#qv',ck:'#ck'};let openName=null,lastFocus=null;
+function openL(n){closeL(true);if(n!=='cart'||true)closeAgent(true);openName=n;lastFocus=document.activeElement;$(LAYERS[n]).classList.add('open');$('#veil').classList.add('on');document.body.style.overflow='hidden';const f=$(LAYERS[n]).querySelector('[data-autofocus]')||$(LAYERS[n]).querySelector('button, input');if(f)f.focus({preventScroll:true})}
+function closeL(quiet){if(!openName)return;$(LAYERS[openName]).classList.remove('open');$('#veil').classList.remove('on');document.body.style.overflow='';openName=null;if(!quiet&&lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
+
+/* ---------- cart ---------- */
+function addCart(id,size,qty,cw,quiet){
+  const p=prod(id);cw=cw||p.cw;const k=id+'|'+size+'|'+cw,it=S.cart.find(x=>x.k===k);
+  if(it)it.q+=qty;else S.cart.push({k,id:+id,size,q:qty,cw});
+  save();renderCart();const b=$('#cartN');b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
+  if(!quiet)toast(p.name+' added to your cart');
+}
+function renderCart(){
+  const t=totals(),n=S.cart.reduce((s,i)=>s+i.q,0),cn=$('#cartN');cn.textContent=n;cn.hidden=n===0;
+  $('#cartItems').innerHTML=S.cart.length?S.cart.map(i=>{const p=prod(i.id);return `<div class="line"><div class="thumb">${art(p,{cw:i.cw})}</div><div><p class="line-n">${p.name}</p><p class="line-s">${esc(i.size)} · ${cwName(i.cw)}</p><div class="qty"><button data-dec="${esc(i.k)}" aria-label="Decrease quantity">−</button><span>${i.q}</span><button data-inc="${esc(i.k)}" aria-label="Increase quantity">+</button></div></div><div class="line-r"><strong>${fmt(p.price*i.q)}</strong><button class="lnk" data-rm="${esc(i.k)}">Remove</button></div></div>`}).join(''):`<div class="cart-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><p>Your cart is empty.</p><button class="btn btn-main" data-close data-goshop>Browse the collection</button></div>`;
+  const left=Math.max(0,FREE-t.sub);$('#shipBox').hidden=!S.cart.length;
+  $('#shipMsg').innerHTML=left>0?`Add <b>${fmt(left)}</b> more for free delivery`:'<b>You have free delivery</b> to every state';
+  $('#shipBar').style.width=Math.min(100,t.sub/FREE*100)+'%';$('#cartFoot').hidden=!S.cart.length;
+  $('#cSub').textContent=fmt(t.sub);$('#cDiscRow').hidden=!t.disc;$('#cDisc').textContent='−'+fmt(t.disc);
+  if($('#ck').classList.contains('open'))renderSummary();
+}
+function changeQty(k,d){const it=S.cart.find(x=>x.k===k);if(!it)return;it.q+=d;if(it.q<1)S.cart=S.cart.filter(x=>x.k!==k);save();renderCart()}
+
+/* ---------- quick view ---------- */
+let Q=null;
+function openQV(id){const p=prod(id);Q={p,size:defSize(p),qty:1,cw:p.cw};renderQV();openL('qv')}
+function renderQV(){
+  const {p,size,qty,cw}=Q,sz=sizesOf(p);
+  $('#qvBody').innerHTML=`<div class="qv-art"><div class="layer">${art(p,{cw})}</div></div><div class="qv-info"><p class="card-cat">${p.cat} · ${PN[p.pat]} · ${TOWN[p.pat]}</p><h3 id="qvT">${p.name}</h3><p class="price big">${fmt(p.price)}</p><p>${p.desc}</p>
+  <dl class="spec"><div><dt>Cloth</dt><dd>${p.spec}</dd></div><div><dt>Made in</dt><dd>${p.cat==='Fabric'?'Abeokuta and Lagos':'Lagos, from cloth dyed or woven in Nigeria'}</dd></div></dl>
+  <fieldset><legend>Colourway: ${cwName(cw)}</legend><div class="cws">${p.cws.map(c=>`<button class="cw" data-qcw="${c}" aria-label="${cwName(c)}" aria-pressed="${c===cw}" style="background:${CW[c][0]}"></button>`).join('')}</div></fieldset>
+  <fieldset><legend>${sz.length>1?'Choose a size':'Size'}</legend><div class="szs">${sz.map(s=>`<button class="sz" data-sz="${esc(s)}" aria-pressed="${s===size}">${s}</button>`).join('')}</div></fieldset>
+  <div class="qv-act"><div class="qty"><button data-qd aria-label="Decrease quantity">−</button><span>${qty}</span><button data-qi aria-label="Increase quantity">+</button></div><button class="btn btn-main" id="qvAdd" data-autofocus>Add to cart · ${fmt(p.price*qty)}</button></div>
+  <a class="btn btn-line" target="_blank" rel="noopener" href="${wa('Hello Adire & Co., I want to order the '+p.name+' ('+cwName(cw)+', '+size+') x'+qty+'. Price '+fmt(p.price*qty)+'.')}">Order on WhatsApp</a></div>`;
+}
+
+/* ---------- checkout ---------- */
+function openCheckout(){if(!S.cart.length)return;S.step=1;setStep(1);openL('ck')}
+function setStep(n){
+  S.step=n;$$('[data-step]').forEach(el=>el.hidden=+el.dataset.step!==n);
+  $$('#stepper li').forEach((li,i)=>{li.classList.toggle('done',i+1<n);if(i+1===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')});
+  $('#ckSide').hidden=n===3;$('#ckGrid').style.gridTemplateColumns=n===3?'1fr':'';
+  if(n===2)renderPay();renderSummary();$('#ck').scrollTop=0;
+}
+function renderSummary(){
+  if(!S.cart.length&&S.step!==3)return;const t=totals();
+  $('#sumItems').innerHTML=S.cart.map(i=>{const p=prod(i.id);return `<li><span>${p.name}<em>${esc(i.size)} · ${cwName(i.cw)} × ${i.q}</em></span><b>${fmt(p.price*i.q)}</b></li>`}).join('');
+  $('#sSub').textContent=fmt(t.sub);$('#sDiscRow').hidden=!t.disc;$('#sDisc').textContent='−'+fmt(t.disc);
+  $('#sShip').textContent=S.state?(t.free?'Free':fmt(t.fee)):'Choose a state';$('#sTotal').textContent=fmt(t.total);
+}
+function normPhone(v){let d=v.replace(/\D/g,'');if(d.startsWith('234'))d=d.slice(3);if(d.startsWith('0'))d=d.slice(1);return /^[789][01]\d{8}$/.test(d)?d:null}
+function renderPay(){
+  const lagos=S.state==='Lagos',pod=$('#pmPod'),inp=pod.querySelector('input');inp.disabled=!lagos;pod.classList.toggle('off',!lagos);
+  $('#podNote').textContent=lagos?'Check your parcel, then pay the rider':'Available in Lagos only';
+  if(!lagos&&S.pay==='pod'){S.pay='card';$('#pms input[value="card"]').checked=true}
+  const t=totals();let h,label;
+  if(S.pay==='card'){h='<span>You will pay on a secure payment page. This is a sample store, so no card is charged.</span>';label='Pay '+fmt(t.total)+' securely'}
+  else if(S.pay==='transfer'){h=`<span>Send exactly <b>${fmt(t.total)}</b> to this account, then tap the button below.</span><div class="acct"><div><span>Sample bank · Adire and Co Ventures</span><br><b>0123456789</b></div><button class="btn btn-line btn-sm" type="button" id="copyAcct">Copy number</button></div><span>Sample details for this demo store.</span>`;label='I have made the transfer'}
+  else{h=`<span>Our rider will bring your parcel to ${esc(S.form.addr||'your address')}. Pay <b>${fmt(t.total)}</b> in cash or by transfer after you check it.</span>`;label='Place order'}
+  $('#payInfo').innerHTML=h;$('#payBtn').textContent=label;
+}
+function finish(){
+  const t=totals(),no='ADC-'+(10000+Math.floor(Math.random()*89999)),first=(S.form.name||'there').split(' ')[0],method=S.pay==='card'?'Card':S.pay==='transfer'?'Bank transfer':'Pay on delivery';
+  $('#ckDone').innerHTML=`<div class="done"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#04210F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2>Thank you, ${esc(first)}.</h2><p style="max-width:44ch;color:var(--muted)">Your order is confirmed. We will message you on +234 ${esc(S.form.phone)} when your parcel leaves our Lagos workshop. Expected delivery to ${esc(S.state)}: ${eta(S.state)}.</p><div class="ordno">${no}</div><p class="mini">${method} · ${fmt(t.total)}</p><div class="ck-actions" style="justify-content:center"><a class="btn btn-wa" target="_blank" rel="noopener" href="${wa('Hello Adire & Co., my order number is '+no+'. Please confirm.')}">Confirm on WhatsApp</a><button class="btn btn-main" id="keepBtn" type="button">Keep shopping</button></div></div>`;
+  S.cart=[];S.promo=null;save();renderCart();setStep(3);
+}
+
+/* =====================================================
+   THE STYLIST: one agent, two brains.
+   Live: Claude with tools (when the page runs inside Claude).
+   Demo: a rule-based brain that works anywhere, so the site still
+   shows the agent when it is embedded on another page.
+   ===================================================== */
+const AG={open:false,turns:[],busy:false,live:false,pending:null,last:[],crit:{},shown:new Set(),ctl:null};
+let SMP;
+async function getSample(){
+  if(SMP!==undefined)return SMP;
+  try{if(!window.claude||!window.claude.use){SMP=null;return null}
+    SMP=(await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),3000))]))||null}catch(e){SMP=null}
+  return SMP;
+}
+function setMode(live){AG.live=live;const m=$('#mode');m.textContent=live?'Live AI':'Demo replies';m.classList.toggle('live',live);$('#agNote').textContent=live?'Powered by Claude. Check sizes before you pay.':'Demo replies. Open this page in Claude for live AI.'}
+const ronkeAv=()=>`<svg viewBox="0 0 40 40" aria-hidden="true"><defs>${PAT.ankara('av'+(++uid),CW.orange)}</defs><rect width="40" height="40" fill="#141E7A"/><circle cx="20" cy="20" r="11" fill="none" stroke="#F1EDE2" stroke-width="1.4"/><circle cx="20" cy="20" r="5" fill="#FF5B3A"/></svg>`;
+
+/* shared search */
+const OCC=[['owambe',/wedding|aso\s?-?ebi|asoebi|bridesmaid|owambe|engagement|introduction|traditional|naming|burial|party|celebrat|reception|bride|groom/],['church',/church|sunday|thanksgiving|service/],['office',/office|work\b|corporate|meeting|interview|business/],['casual',/casual|everyday|hang ?out|weekend|chill|school run|travel|relax/],['eid',/\beid\b|sallah|salah|friday prayer|jumat|ramadan|mosque/],['graduation',/graduat|convocation|prom\b/],['gift',/gift|present|birthday|anniversary|surprise/],['tailor',/tailor|fabric|material|yard|sew|seamstress/],['date',/\bdate\b|dinner|valentine|romantic/]];
+const OCCL={owambe:'an owambe',church:'church',office:'work',casual:'everyday wear',eid:'Eid',graduation:'graduation',gift:'a gift',tailor:'your tailor',date:'date night'};
+function searchP({occ,aud,pat,max,exclude=[]}){
+  let r=P.filter(p=>!exclude.includes(p.id)).map(p=>{let s=0;
+    if(occ)s+=p.occ.includes(occ)?4:0;
+    if(occ==='tailor')s+=p.cat==='Fabric'?5:-5;
+    if(aud&&aud!=='any'){const A={women:'W',men:'M',kids:'K'}[aud];s+=p.aud===A?(aud==='kids'?9:5):p.aud==='U'?1:-6}
+    else if(p.aud==='K')s-=6;
+    if(pat)s+=p.pat===pat?6:0;
+    if(max)s+=p.price<=max?2:-100;
+    if(!occ&&!aud&&!pat&&p.tag)s+=1;
+    return {p,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s||a.p.price-b.p.price);
+  return r.slice(0,3).map(x=>x.p);
+}
+function parseBudget(t){
+  let best=null;for(const m of t.matchAll(/(₦|ngn|\bn)?\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k|m|million|thousand)?/gi)){
+    let v=parseFloat(m[2].replace(/,/g,''));const u=(m[3]||'').toLowerCase();if(u==='k'||u==='thousand')v*=1e3;else if(u==='m'||u==='million')v*=1e6;
+    const after=t.slice(m.index+m[0].length,m.index+m[0].length+8).toLowerCase();if(/^\s?(yard|pcs|piece|people|kids|child|day|week|state)/.test(after))continue;
+    if((m[1]||u||v>=5000)&&v>=3000)best=v}return best}
+function parseAud(t){t=t.toLowerCase();if(/\b(kid|kids|child|children|son|daughter|boy|girl|toddler|baby|nephew|niece)\b/.test(t))return 'kids';if(/\b(women|woman|lady|ladies|wife|mum|mom|mother|sister|girlfriend|aunty|auntie|her|she|bride|bridesmaids?)\b/.test(t))return 'women';if(/\b(men|man|husband|dad|father|brother|boyfriend|groom|groomsmen|him|his|uncle|oga|he)\b/.test(t))return 'men';return null}
+function parsePat(t){t=t.toLowerCase();if(/eleko/.test(t))return 'eleko';if(/oloba/.test(t))return 'oloba';if(/ibadan/.test(t))return 'ibadandun';if(/ankara|wax print/.test(t))return 'ankara';if(/aso\s?-?oke/.test(t))return 'asooke';if(/akwete/.test(t))return 'akwete';if(/hausa|embroider|babanriga/.test(t))return 'hausa';if(/adire/.test(t))return 'eleko';return null}
+function parseOcc(t){t=t.toLowerCase();for(const [k,re] of OCC)if(re.test(t))return k;return null}
+function parseSize(t){const m=t.toLowerCase().match(/\b(xxl|xl|xs|small|medium|large|extra large|s|m|l)\b/);if(!m)return null;return {small:'S',medium:'M',large:'L','extra large':'XL'}[m[1]]||m[1].toUpperCase()}
+
+/* local brain */
+function localBrain(text){
+  const t=text.toLowerCase().trim(),out={text:'',ids:[],chips:[]};
+  const size=parseSize(t);
+  const ord=/\b(first|1st|top one)\b/.test(t)?0:/\b(second|2nd)\b/.test(t)?1:/\b(third|3rd|last one)\b/.test(t)?2:null;
+  const named=P.find(p=>t.includes(p.name.toLowerCase())||t.includes(p.name.toLowerCase().replace(' kaftan','').replace(' set','').replace(' dress','').replace(' shirt','').replace(' skirt','')));
+  if(AG.pending&&!/\b(deliver|ship)\b/.test(t)){const p=prod(AG.pending),sz=sizesOf(p),pick=sz.find(x=>t.replace(/\s/g,'').includes(x.toLowerCase().replace(/\s/g,'')))||(size&&sz.includes(size)?size:null);
+    if(pick){AG.pending=null;addCart(p.id,pick,1,p.cw,true);out.text=`Done. ${p.name} in ${pick} is in your cart (${fmt(p.price)}). Want to check out, or should I find a gele or bag to go with it?`;out.chips=[['Open my cart','cart'],['Checkout','checkout'],['Match an accessory','Something to go with it']];return out}
+    if(size||/^\s*(xxl|xl|xs|s|m|l|small|medium|large)\s*$/i.test(t)){out.text=`The ${p.name} comes in ${sz.join(', ')}. Which one should I add?`;out.chips=sz.map(s=>[s,s]);return out}}
+  if(/\b(add|buy|take|order|get|i.ll have|i will take|put)\b/.test(t)&&(ord!==null||named||/\b(it|this|that|that one)\b/.test(t))){
+    const p=named||(ord!==null?AG.last[ord]:AG.last[0])||null;
+    if(p){const sz=sizesOf(p);if(sz.length>1&&!size){AG.pending=p.id;out.text=`Good choice. What size should I add? ${sz.join(', ')}.`;out.chips=sz.map(s=>[s,s]);return out}
+      const use=size&&sz.includes(size)?size:sz[0];addCart(p.id,use,1,p.cw,true);out.text=`Added the ${p.name} (${use}) to your cart. Shall I take you to checkout?`;out.chips=[['Open my cart','cart'],['Checkout','checkout']];return out}}
+  if(/\b(checkout|check out|pay now|place (my )?order)\b/.test(t)){if(!S.cart.length){out.text='Your cart is empty. Tell me the occasion and I will pick something.';return out}out.text='Opening checkout now.';out.act='checkout';return out}
+  if(/\b(cart|basket|bag)\b/.test(t)&&/\b(show|open|see|view|what|check)\b/.test(t)){out.text=S.cart.length?`You have ${S.cart.reduce((s,i)=>s+i.q,0)} item(s), ${fmt(totals().sub)} so far. Opening your cart.`:'Your cart is empty for now.';if(S.cart.length)out.act='cart';return out}
+  if(/\b(deliver|delivery|shipping|ship|dispatch|arrive|how long|courier)\b/.test(t)){const st=findState(t);
+    out.text=st?`Delivery to ${st} is ${fmt(rate(st))} and takes ${eta(st)}. Orders of ${fmt(FREE)} or more ship free.`:`Lagos is ${fmt(2500)} and arrives in 1 to 2 days. The far north is ${fmt(4800)} and takes 4 to 6 days. Orders of ${fmt(FREE)} or more ship free. Which state are you in?`;return out}
+  if(/\b(return|exchange|refund|doesn.t fit|wrong size|swap)\b/.test(t)){out.text='You have 7 days from delivery to exchange for another size. The piece must be unwashed and unworn. Message us with your order number and we sort it.';return out}
+  if(/\b(wash|care|fade|bleed|iron|shrink|dry clean)\b/.test(t)){out.text='Wash adire in cold water by hand, inside out, for the first few washes. Dry it in the shade and iron on the reverse. Indigo softens with age, and that is normal.';return out}
+  if(/\b(pay|payment|transfer|card|cash|installment)\b/.test(t)&&!/\b(budget|under|below)\b/.test(t)){out.text='You can pay by card, bank transfer, or cash on delivery if you are in Lagos. Everything is in naira.';return out}
+  if(/\b(size|sizing|measure|measurement|made.to.measure|fit)\b/.test(t)&&!parseOcc(t)){out.text='Pieces come in S to XXL. Between sizes, go up for kaftans and down for fitted shirts. For an exact fit, send your chest, waist and length in inches and we make it to measure in 5 to 7 days.';return out}
+  if(/^(hi|hello|hey|good (morning|afternoon|evening)|how far|sup)\b/.test(t)){out.text='Hello! Tell me the occasion, who it is for and your budget, and I will pick pieces from the collection.';out.chips=[['Owambe outfit for a woman','Outfit for an owambe, for a woman'],['Wedding guest, ₦100k budget','Wedding guest outfit, budget ₦100k'],['Gift for my dad','A gift for my dad']];return out}
+  if(/\bthank/.test(t)){out.text='You are welcome. I am here if you need anything else.';return out}
+  /* recommendation */
+  let c={occ:parseOcc(t),aud:parseAud(t),pat:parsePat(t),max:parseBudget(t)};
+  if(/\b(cheaper|less|lower|smaller budget|reduce)\b/.test(t)&&AG.last.length){c={...AG.crit,max:Math.round(Math.min(...AG.last.map(p=>p.price))*.95)}}
+  else if(/\b(more|another|else|different|other)\b/.test(t)&&AG.crit&&Object.keys(AG.crit).length){c={...AG.crit,exclude:[...AG.shown]}}
+  else if(!c.occ&&!c.aud&&!c.pat&&!c.max){out.text='I can pick pieces for you. Tell me the occasion (wedding, church, work, Eid), who it is for, and a budget if you have one.';out.chips=[['Church on Sunday, for me (woman)','Church outfit for a woman'],['Eid outfit for a man','Eid outfit for a man'],['Outfit for work, under ₦50k','Work outfit under ₦50k']];return out}
+  else if(c.aud&&!c.occ&&AG.crit.occ&&/\b(too|also|and for|what about)\b/.test(t)){c.occ=AG.crit.occ}
+  let r=searchP(c);let near=false;
+  if(!r.length&&c.max){near=true;r=searchP({...c,max:null}).sort((a,b)=>a.price-b.price).slice(0,2)}
+  if(!r.length){out.text='I could not find a close match. Try a different occasion, or tell me who it is for.';return out}
+  AG.crit=c;AG.last=r;r.forEach(p=>AG.shown.add(p.id));out.ids=r.map(p=>p.id);
+  const lead=c.occ?{owambe:'For an owambe you want colour and structure.',church:'For church, keep it graceful and easy to sit in.',office:'For work, clean lines matter most.',casual:'For everyday wear, go light and breathable.',eid:'For Eid, go long and flowing.',graduation:'For graduation, wear something that photographs well.',gift:'For a gift, pick something with a story.',tailor:'If you have a good tailor, buy the cloth.',date:'For date night, keep it simple and sharp.'}[c.occ]:'Here is what I would pick.';
+  out.text=`${near?`Nothing is under ${fmt(c.max)}, so these are the closest. `:''}${lead} I would start with the ${r[0].name}: ${r[0].why}.${r[1]?` The ${r[1].name} is a strong second.`:''}${c.max&&!near?` Everything here is under ${fmt(c.max)}.`:''} Tell me a size and I will add one to your cart.`;
+  out.chips=[['Cheaper options','Show me cheaper options'],['Something different','Show me something different']];
+  return out;
+}
+
+/* chat rendering */
+function recHTML(p){return `<div class="rec"><div class="th">${art(p)}</div><div><b>${p.name}</b><small>${p.cat} · ${PN[p.pat]}</small><div class="row"><span class="pr">${fmt(p.price)}</span><button data-view="${p.id}">View</button><button class="a" data-qadd="${p.id}">${sizesOf(p).length===5?'Add '+defSize(p):'Add'}</button></div></div></div>`}
+function addMsg(who,o={}){
+  const m=document.createElement('div');m.className='m '+(who==='u'?'u':'b');
+  m.innerHTML=(o.text!==undefined?`<div class="bub">${esc(o.text)}</div>`:'')+(o.ids&&o.ids.length?o.ids.map(i=>recHTML(prod(i))).join(''):'')+(o.chips&&o.chips.length?`<div class="sug">${o.chips.map(c=>`<button data-say="${esc(c[1])}">${esc(c[0])}</button>`).join('')}</div>`:'');
+  $('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m;
+}
+function setBusy(b){AG.busy=b;$('#agSend').disabled=b;$('#agIn').disabled=b}
+function typing(){const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m}
+
+const RULES=`You are Ronke, a warm, brisk personal stylist for Adire & Co., a Nigerian fashion store selling adire, Ankara, Aso Oke and Hausa pieces. Rules: reply in plain text with no markdown, at most 70 words, one question at most. Always call find_pieces before recommending anything, and recommend only pieces it returns, using their real names and naira prices. Never invent products, discounts or delivery promises. If the shopper agrees to a piece and gives a size (or the piece has one size), call add_to_cart, then say it is in their cart. Shop facts: delivery Lagos ₦2,500 (1-2 days), other states ₦3,500 to ₦4,800 (2-6 days), free over ₦75,000; 7-day exchange for unworn pieces; made-to-measure takes 5-7 days; pay by card, bank transfer, or cash on delivery in Lagos. Sizes: S, M, L, XL, XXL for most pieces; kids 2-3 to 8-9 yrs.`;
+
+async function askLive(text,bub,statusEl){
+  const sample=await getSample();if(!sample)throw {code:'not_declared'};
+  let ids=[],added=null;
+  const tools=[
+   {name:'find_pieces',description:'Search the Adire & Co. collection. Returns up to 3 matching pieces with id, name, price in naira, category, fabric and sizes. Call this before recommending.',inputSchema:{type:'object',properties:{occasion:{type:'string',description:'one of owambe, church, office, casual, eid, graduation, gift, tailor, date'},audience:{type:'string',enum:['women','men','kids','any']},max_price:{type:'number',description:'budget cap in naira'},pattern:{type:'string',description:'eleko, oloba, ibadandun, ankara, asooke, akwete or hausa'}}},
+    execute:i=>{statusEl.textContent='Looking through the collection…';const r=searchP({occ:i.occasion||null,aud:i.audience||null,pat:i.pattern||null,max:Number(i.max_price)||null});ids=r.map(p=>p.id);return r.map(p=>({id:p.id,name:p.name,price_naira:p.price,category:p.cat,fabric:PN[p.pat],sizes:sizesOf(p).join(', '),why:p.why}))}},
+   {name:'add_to_cart',description:'Add one piece to the shopper cart. Use only after the shopper agreed to the piece and picked a size. Returns the cart count and subtotal in naira.',inputSchema:{type:'object',properties:{id:{type:'number'},size:{type:'string'}},required:['id','size']},
+    execute:i=>{const p=prod(i.id);if(!p)throw new Error('Unknown piece id');const sz=sizesOf(p);const s=sz.includes(String(i.size))?String(i.size):defSize(p);statusEl.textContent='Adding to your cart…';addCart(p.id,s,1,p.cw,true);added=p.id;return {added:p.name,size:s,items_in_cart:S.cart.reduce((a,x)=>a+x.q,0),subtotal_naira:totals().sub}}}
+  ];
+  AG.ctl=new AbortController();
+  const msgs=[{role:'user',content:RULES},...AG.turns.slice(-8)];
+  const r=await sample(msgs,{tools,modelTier:'quick',signal:AG.ctl.signal,onText:({text})=>{statusEl.remove();bub.textContent=text;$('#msgs').scrollTop=$('#msgs').scrollHeight}});
+  return {text:r.text,ids,added};
+}
+
+async function send(text){
+  text=text.trim();if(!text||AG.busy)return;
+  $('#agIn').value='';$$('.sug',$('#msgs')).forEach(s=>s.remove());
+  addMsg('u',{text});AG.turns.push({role:'user',content:text});setBusy(true);
+  const live=AG.live&&await getSample();
+  if(live){
+    const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub"></div><div class="status">Thinking…</div>';$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;
+    const bub=m.querySelector('.bub'),st=m.querySelector('.status');
+    try{
+      const r=await askLive(text,bub,st);
+      AG.turns.push({role:'assistant',content:r.text});
+      if(r.ids.length){r.ids.forEach(i=>AG.shown.add(i));AG.last=r.ids.map(prod);m.insertAdjacentHTML('beforeend',r.ids.map(i=>recHTML(prod(i))).join(''))}
+      if(r.added)m.insertAdjacentHTML('beforeend',`<div class="sug"><button data-say="Open my cart">Open my cart</button><button data-say="Checkout">Checkout</button></div>`);
+      else m.insertAdjacentHTML('beforeend',`<div class="sug"><button data-say="Show me cheaper options">Cheaper options</button><button data-say="Show me something different">Something different</button></div>`);
+      setBusy(false);$('#msgs').scrollTop=$('#msgs').scrollHeight;$('#agIn').focus();return;
+    }catch(e){
+      st.remove();
+      if(e&&['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','tools_unavailable'].includes(e.code)){setMode(false);m.remove();AG.turns.pop();await demoReply(text);return}
+      bub.textContent=(e&&e.text)||'';if(!bub.textContent)m.remove();
+      if(e&&e.code==='rate_limited'){addMsg('b',{text:'I have hit a usage limit for now. Try again in a little while, or message the team on WhatsApp.'})}
+      else if(!(e&&e.code==='cancelled')){addMsg('b',{text:'Something went wrong on my side. Please send that again.',chips:[['Try again',text]]})}
+      AG.turns.pop();setBusy(false);return;
+    }
+  }
+  await demoReply(text);
+}
+async function demoReply(text){
+  const t=typing();await new Promise(r=>setTimeout(r,reduce?0:650+Math.random()*500));t.remove();
+  const o=localBrain(text);AG.turns.push({role:'assistant',content:o.text});
+  addMsg('b',{text:o.text,ids:o.ids,chips:(o.chips||[]).map(c=>c[1]==='cart'||c[1]==='checkout'?[c[0],c[1]==='cart'?'Open my cart':'Checkout']:c)});
+  if(o.act==='checkout')setTimeout(()=>{closeAgent(true);openCheckout()},700);
+  if(o.act==='cart')setTimeout(()=>{closeAgent(true);openL('cart')},700);
+  setBusy(false);$('#agIn').focus();
+}
+function welcome(){
+  $('#msgs').innerHTML='';
+  addMsg('b',{text:'Hi, I am Ronke. Tell me the occasion, who it is for and your budget, and I will pick pieces for you and add them to your cart.',chips:[['Outfit for an owambe','I need an outfit for an owambe, for a woman'],['Wedding guest, ₦100k budget','Wedding guest outfit, budget ₦100k'],['A gift for my dad','A gift for my dad'],['Delivery to Abuja?','How long is delivery to Abuja?']]});
+}
+function openAgent(){
+  if(openName)closeL(true);AG.open=true;$('#agent').classList.add('open');$('#agent').setAttribute('aria-hidden','false');$('#dock').classList.add('hide');$('#dock').setAttribute('aria-expanded','true');
+  if(!$('#msgs').children.length)welcome();setTimeout(()=>$('#agIn').focus({preventScroll:true}),350);
+}
+function closeAgent(quiet){if(!AG.open)return;AG.open=false;if(AG.ctl)try{AG.ctl.abort()}catch(e){}$('#agent').classList.remove('open');$('#agent').setAttribute('aria-hidden','true');$('#dock').classList.remove('hide');$('#dock').setAttribute('aria-expanded','false')}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target,c=s=>t.closest(s);let el;
+  if((el=c('[data-chip]'))){S.cat=el.dataset.chip;renderChips();renderGrid();return}
+  if((el=c('[data-tile]'))){S.cat='All';S.q=PN[el.dataset.tile].split(' ').pop().toLowerCase();if(el.dataset.tile==='asooke')S.q='aso oke';$('#q').value=S.q;renderChips();renderGrid();$('#shop').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
+  if((el=c('[data-qv]'))){openQV(+el.dataset.qv);return}
+  if((el=c('[data-add]'))){const p=prod(el.dataset.add),sz=sizesOf(p);if(sz.length>1)openQV(p.id);else addCart(p.id,sz[0],1);return}
+  if(c('#cartBtn')){openL('cart');return}
+  if(c('#dock')||c('#heroAsk')){openAgent();return}
+  if(c('#agX')){closeAgent();return}
+  if((el=c('[data-say]'))){const v=el.dataset.say;if(v==='Open my cart'&&S.cart.length){closeAgent(true);openL('cart');return}if(v==='Checkout'&&S.cart.length){closeAgent(true);openCheckout();return}send(v);return}
+  if((el=c('[data-view]'))){closeAgent(true);openQV(+el.dataset.view);return}
+  if((el=c('[data-qadd]'))){const p=prod(el.dataset.qadd);addCart(p.id,defSize(p),1,p.cw);addMsg('b',{text:`Added the ${p.name} (${defSize(p)}) to your cart. Want a different size, or shall we check out?`,chips:[['Open my cart','Open my cart'],['Checkout','Checkout']]});return}
+  if(c('[data-close]')||t.id==='veil'){const g=c('[data-goshop]');closeL();if(g)$('#shop').scrollIntoView({behavior:'smooth'});return}
+  if((el=c('[data-inc]'))){changeQty(el.dataset.inc,1);return}
+  if((el=c('[data-dec]'))){changeQty(el.dataset.dec,-1);return}
+  if((el=c('[data-rm]'))){changeQty(el.dataset.rm,-99);return}
+  if(c('#checkoutBtn')){openCheckout();return}
+  if((el=c('[data-sz]'))&&Q){Q.size=el.dataset.sz;renderQV();return}
+  if((el=c('[data-qcw]'))&&Q){Q.cw=el.dataset.qcw;renderQV();return}
+  if(c('[data-qi]')&&Q){Q.qty=Math.min(9,Q.qty+1);renderQV();return}
+  if(c('[data-qd]')&&Q){Q.qty=Math.max(1,Q.qty-1);renderQV();return}
+  if(c('#qvAdd')&&Q){addCart(Q.p.id,Q.size,Q.qty,Q.cw);closeL();setTimeout(()=>openL('cart'),250);return}
+  if((el=c('a[data-cat]'))){S.cat=el.dataset.cat;S.q='';$('#q').value='';renderChips();renderGrid();return}
+  if(c('#backBtn')){setStep(1);return}
+  if(c('#payBtn')){const b=$('#payBtn');b.disabled=true;b.classList.add('busy');setTimeout(()=>{b.disabled=false;b.classList.remove('busy');finish()},S.pay==='card'?1800:900);return}
+  if(c('#keepBtn')){closeL();$('#shop').scrollIntoView({behavior:'smooth'});return}
+  if(c('#copyAcct')){const ok=()=>toast('Account number copied');try{navigator.clipboard.writeText('0123456789').then(ok,()=>toast('Select the number and copy it'))}catch(er){toast('Select the number and copy it')}return}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeL();closeAgent()}});
+document.addEventListener('change',e=>{if(e.target.name==='pm'){S.pay=e.target.value;renderPay()}if(e.target.id==='f-state'){S.state=e.target.value;renderSummary()}if(e.target.id==='sort'){S.sort=e.target.value;renderGrid()}});
+$('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();renderGrid()});
+$('#agForm').addEventListener('submit',e=>{e.preventDefault();send($('#agIn').value)});
+$('#promoForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#promo').value.trim().toUpperCase(),m=$('#promoMsg');if(!v)return;if(v==='ADIRE10'){S.promo=v;m.textContent='ADIRE10 applied: 10% off your pieces.';m.className='msg ok'}else{S.promo=null;m.textContent='That code is not valid. Try ADIRE10.';m.className='msg bad'}renderCart()});
+$('#f1').addEventListener('submit',e=>{e.preventDefault();const name=$('#f-name').value.trim(),phone=normPhone($('#f-phone').value),addr=$('#f-addr').value.trim(),st=$('#f-state').value;const chk=[['w-name',name.length>1],['w-phone',!!phone],['w-addr',addr.length>5],['w-state',!!st]];chk.forEach(([id,ok])=>$('#'+id).classList.toggle('bad',!ok));const bad=chk.find(c=>!c[1]);if(bad){const f=$('#'+bad[0]).querySelector('input,select');if(f)f.focus();return}S.form={name,phone,addr,email:$('#f-email').value.trim()};S.state=st;setStep(2)});
+$('#news').addEventListener('submit',e=>{e.preventDefault();if(!normPhone($('#nph').value)){toast('Enter a valid Nigerian number');return}$('#nph').value='';toast('You are on the list. Watch your WhatsApp.')});
+$('#theme').addEventListener('click',()=>{const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'),nx=cur==='dark'?'light':'dark';r.dataset.theme=nx;try{localStorage.setItem('adc2-theme',nx)}catch(er){}});
+try{const th=localStorage.getItem('adc2-theme');if(th)document.documentElement.dataset.theme=th}catch(e){}
+addEventListener('scroll',()=>$('#hdr').classList.toggle('scrolled',scrollY>12),{passive:true});
+
+/* ---------- boot ---------- */
+$('#f-state').insertAdjacentHTML('beforeend',ST.map(s=>`<option>${s}</option>`).join(''));
+$('#dockAv').innerHTML=ronkeAv();$('#agAv').innerHTML=ronkeAv();$('#agWa').href=wa('Hello Adire & Co., I would like to speak to someone about an order.');
+buildStage();buildTiles();buildReveal();renderChips();renderGrid();renderCart();setMode(false);
+if(io){new IntersectionObserver((es,o)=>es.forEach(x=>{if(x.isIntersecting){$('#procGrid').classList.add('go');o.disconnect()}})).observe($('#procGrid'))}else $('#procGrid').classList.add('go');
+getSample().then(s=>{if(s)setMode(true)});
+})();
+</script>
+
+</body></html>
