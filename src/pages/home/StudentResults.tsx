@@ -69,7 +69,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
       <div className="max-w-[1152px] mx-auto text-center">
         <span className="block text-[15px] font-bold uppercase tracking-[0.09em] text-amber-400 mb-3.5">Student results</span>
         <h2 className="text-[clamp(2.4rem,6.4vw,4.4rem)] font-black leading-[1.05] tracking-tight text-teal-50">
-          Real clients. <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-orange-400">Real naira.</span>
+          Real clients. <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-orange-400">Real money.</span>
         </h2>
         <p className="text-teal-200 text-[clamp(1rem,1.7vw,1.15rem)] leading-[1.7] max-w-[62ch] mt-[18px] mx-auto">
           Scroll through four projects. Tap a card to flip it and the real website loads right there: scroll it, tap it, try the demos. You never leave this page.
@@ -108,7 +108,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                         </span>
                         <h3 className="text-[clamp(1.3rem,2.6vw,1.75rem)] font-extrabold leading-[1.15] text-teal-50 text-left">{w.title}</h3>
                         <span className="text-sm text-teal-300 text-left">{w.blurb}</span>
-                        <div className="flex items-baseline justify-between gap-2.5 border-t border-dashed border-teal-700 pt-3.5 mt-auto">
+                        <div className="flex items-baseline justify-between gap-2.5 border-t border-dashed border-teal-700 pt-3.5">
                           <b className="text-[1.8rem] leading-none font-extrabold text-amber-400">Live preview</b>
                           <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-teal-300 text-right leading-[1.3]">
                             flip the card
@@ -143,7 +143,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                             Live website preview
                           </span>
                         </div>
-                        <div className="relative flex-1 min-h-[280px] md:min-h-[360px] rounded-b-[18px] overflow-hidden bg-white">
+                        <div className="relative flex-1 min-h-[450px] md:min-h-[360px] rounded-b-[18px] overflow-hidden bg-white">
                           {isFlipped && (
                             <iframe
                               key={`preview-${i}`}
@@ -162,7 +162,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                             <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">What it does</strong>
                             {w.what}
                           </span>
-                          <span>
+                          <span className="hidden md:block">
                             <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">Things to try</strong>
                             <ul className="list-disc pl-4 flex flex-col gap-1">
                               {w.inside.map((line) => (
@@ -194,9 +194,6 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
           })}
         </div>
 
-        <p className="mt-[26px] text-[13px] text-teal-300 max-w-[70ch] mx-auto text-center">
-          The previews run inside the cards themselves: fully interactive, with nothing that takes you away from this page.
-        </p>
       </div>
     </section>
   );
