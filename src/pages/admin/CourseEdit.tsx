@@ -85,11 +85,12 @@ function Badge({ text, color, bg }: { text: string, color: string, bg: string })
   return <span style={{ background: bg, color, fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 99, display: "inline-block" }}>{text}</span>;
 }
 
-function TierBadge({ tier }: { tier: string }) {
+function TierBadge({ tier, price }: { tier: string, price?: number }) {
+  const paid = Number(price) > 0 ? ` · ₦${Number(price).toLocaleString()}` : ' · price not set';
   const m: Record<string, [string, string, string]> = {
     beginner: ["#0d9488", "#ccfbf1", "Beginner · Free"],
-    advanced: ["#7c3aed", "#ede9fe", "Advanced · ₦15k"],
-    masterclass: ["#d97706", "#fef3c7", "Masterclass · ₦30k"]
+    advanced: ["#7c3aed", "#ede9fe", `Advanced${paid}`],
+    masterclass: ["#d97706", "#fef3c7", `Masterclass${paid}`]
   };
   const [c, b, t] = m[tier] || ["#64748b", "#f1f5f9", tier];
   return <Badge text={t} color={c} bg={b} />;
@@ -1411,6 +1412,7 @@ export default function CourseEdit() {
                 )}
               </div>
             </div>
+            {!(form.tier === 'advanced' || form.tier === 'masterclass') && (
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Course Duration Mode *</label>
               <CustomDropdown
@@ -1423,25 +1425,42 @@ export default function CourseEdit() {
                 className="w-full"
               />
             </div>
+            )}
+            {(form.tier === 'advanced' || form.tier === 'masterclass') && (
+            <div>
+              <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Course Price (₦) *</label>
+              <input
+                type="number"
+                min={0}
+                className="w-full bg-indigo-50 text-slate-950 border border-indigo-200 rounded-xl p-3 focus:ring-1 focus:ring-indigo-500 outline-none text-sm font-bold"
+                placeholder="e.g. 15000"
+                value={form.price ?? 0}
+                onChange={e => setField("price", e.target.value === '' ? 0 : Number(e.target.value))}
+              />
+              <p className="text-[10px] text-slate-400 font-semibold mt-1">This is the price students pay for this course.</p>
+            </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {!(form.tier === 'advanced' || form.tier === 'masterclass') && (
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Difficulty/Tier</label>
               <CustomDropdown
                 value={form.tier || "beginner"}
                 options={[
                   { label: 'Beginner (Free)', value: 'beginner' },
-                  { label: 'Advanced (₦15,000)', value: 'advanced' },
-                  { label: 'Masterclass (₦30,000)', value: 'masterclass' }
+                  { label: 'Advanced', value: 'advanced' },
+                  { label: 'Masterclass', value: 'masterclass' }
                 ]}
                 onChange={val => {
                   setField("tier", val);
-                  setField("price", val === 'beginner' ? 0 : val === 'advanced' ? 15000 : 30000);
+                  if (val === 'beginner') setField("price", 0);
                 }}
                 className="w-full"
               />
             </div>
+            )}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Instructor</label>
               <input
@@ -2125,7 +2144,7 @@ export default function CourseEdit() {
                   
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {form.skill && <Badge text={SKILLS[form.skill]?.label} color={SKILLS[form.skill]?.color} bg={SKILLS[form.skill]?.bg} />}
-                    <TierBadge tier={form.tier || "beginner"} />
+                    <TierBadge tier={form.tier || "beginner"} price={form.price} />
                   </div>
                 </div>
               </div>

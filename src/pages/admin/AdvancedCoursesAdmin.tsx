@@ -214,7 +214,7 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       skill: "web",
       level: "Advanced",
       tier: "advanced",
-      price: 15000,
+      price: 0,
       instructor: "CIYA Team",
       durationMode: "standard",
       outcomes: "Build high-level integrations; Optimize systems.",
