@@ -41,9 +41,14 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   // it must not scroll while it is open.
   useEffect(() => {
     if (!showInstallGuide) return;
-    const prev = document.body.style.overflow;
+    const prevBody = document.body.style.overflow;
+    const prevRoot = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevRoot;
+    };
   }, [showInstallGuide]);
 
   // Password Visibility Toggle State

@@ -248,9 +248,14 @@ export default function Home() {
   // must not scroll while it is open.
   useEffect(() => {
     if (!showInstallGuide) return;
-    const prev = document.body.style.overflow;
+    const prevBody = document.body.style.overflow;
+    const prevRoot = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevRoot;
+    };
   }, [showInstallGuide]);
 
   // While app-only access is ON, a phone browser never sees the login page:
