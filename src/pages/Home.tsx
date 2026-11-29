@@ -244,6 +244,15 @@ export default function Home() {
   const [showPopupBlocked, setShowPopupBlocked] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
+  // The install guide takes over the whole screen: the landing page behind it
+  // must not scroll while it is open.
+  useEffect(() => {
+    if (!showInstallGuide) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [showInstallGuide]);
+
   // While app-only access is ON, a phone browser never sees the login page:
   // the login button opens the install guide instead. Desktop and the
   // installed app open the login page normally.
@@ -336,7 +345,7 @@ export default function Home() {
 
       {/* APP-ONLY: the login button on a phone browser shows the install guide */}
       {showInstallGuide && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/95 backdrop-blur-md font-sans">
+        <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-teal-950 font-sans">
           <button
             type="button"
             onClick={() => setShowInstallGuide(false)}
@@ -345,7 +354,7 @@ export default function Home() {
           >
             <X className="w-5 h-5" />
           </button>
-          <div className="py-8">
+          <div className="min-h-full flex items-start justify-center px-4 py-6 md:py-8">
             <InstallGuide
               footerNote={
                 <span className="text-xs md:text-sm">

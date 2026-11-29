@@ -37,6 +37,15 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   // guide instead of an error: the app is the only way to sign in on a phone.
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
+  // The install guide takes over the whole screen on a phone: the page behind
+  // it must not scroll while it is open.
+  useEffect(() => {
+    if (!showInstallGuide) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [showInstallGuide]);
+
   // Password Visibility Toggle State
   const [showPassword, setShowPassword] = useState(false);
 
@@ -505,24 +514,26 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', duration: 0.4 }}
-              className="relative w-full max-w-lg my-auto"
+              className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-teal-950 font-sans"
             >
               <button
                 type="button"
                 onClick={() => setShowInstallGuide(false)}
-                className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-slate-900/70 border border-slate-700 text-slate-200 flex items-center justify-center hover:bg-slate-800 transition-colors"
+                className="fixed top-4 right-4 z-10 w-10 h-10 rounded-full bg-slate-900/80 border border-slate-700 text-slate-200 flex items-center justify-center hover:bg-slate-800 transition-colors"
                 aria-label="Back to login"
               >
                 ✕
               </button>
-              <InstallGuide
-                footerNote={
-                  <span className="text-xs md:text-sm">
-                    <b className="text-amber-400 text-xs md:text-sm">The CIYA app is the only way to sign in on your phone.</b> Install
-                    it below, open it from your home screen, and sign in there. The site still works normally on a computer.
-                  </span>
-                }
-              />
+              <div className="min-h-full flex items-start justify-center px-4 py-6 md:py-8">
+                <InstallGuide
+                  footerNote={
+                    <span className="text-xs md:text-sm">
+                      <b className="text-amber-400 text-xs md:text-sm">The CIYA app is the only way to sign in on your phone.</b> Install
+                      it below, open it from your home screen, and sign in there. The site still works normally on a computer.
+                    </span>
+                  }
+                />
+              </div>
             </motion.div>
           ) : !showPopupBlocked ? (
             <motion.div
