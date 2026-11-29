@@ -563,4 +563,20 @@ render();plans();watch();
 })();
 </script>
 
+<script>
+/* CIYA preview lock: every click stays inside this frame, nothing opens out. */
+(function(){
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    var a = t && t.closest ? t.closest('a') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (/^https?:\/\//i.test(href) || (a.getAttribute('target') && a.getAttribute('target') !== '_self')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  document.addEventListener('submit', function(e){ e.preventDefault(); }, true);
+})();
+</script>
 </body></html>

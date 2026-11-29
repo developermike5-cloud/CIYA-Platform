@@ -25,60 +25,81 @@ export const RESULT_FILTERS: { id: 'all' | TrackId; label: string }[] = [
   { id: 'portfolio', label: 'Portfolios' },
 ];
 
+/** A sample project shown on the landing page. The back of its flip card
+    embeds the live preview; nothing inside the preview links off the page. */
 export interface StudentWin {
   track: TrackId;
-  name: string;
-  city: string;
   title: string;
-  amount: number;
-  week: number;
-  ask: string;
-  how: string;
-  /** Real media when available; placeholders render until then. */
-  photo?: string;
-  sitePreview?: string;
+  blurb: string;
+  /** Card-front cover image, about 4:3. */
+  photo: string;
+  /** Where the live preview loads: a local file under /previews or an external URL. */
+  preview: string;
+  /** External previews keep their own origin inside the locked frame. */
+  external?: boolean;
+  /** Back-of-card copy: what the project does and things to try inside it. */
+  what: string;
+  inside: string[];
+  chips: string[];
 }
 
 export const STUDENT_WINS: StudentWin[] = [
   {
     track: 'landing',
-    name: 'Adaeze O.',
-    city: 'Awka, Anambra',
-    title: 'Order page for a local bakery',
-    amount: 60000,
-    week: 3,
-    ask: 'A single page where customers see the menu and order on WhatsApp.',
-    how: 'Built the page in one evening with the Day 3 prompt, then fixed the buttons for small phones before sending the link to the owner.',
-  },
-  {
-    track: 'ecommerce',
-    name: 'Musa D.',
-    city: 'Kaduna',
-    title: 'Online store for his own shop',
-    amount: 120000,
-    week: 4,
-    ask: 'A catalogue site with prices and a checkout through WhatsApp.',
-    how: 'Used the Advanced client-work steps to scope it, quote it and ship it in two milestones.',
-  },
-  {
-    track: 'portfolio',
-    name: 'Chinedu O.',
-    city: 'Port Harcourt, Rivers',
-    title: 'Portfolio for a freelance designer',
-    amount: 80000,
-    week: 5,
-    ask: 'A portfolio with case studies and a contact form that sends inquiries.',
-    how: 'Wrote each case study as a short story, then added an inquiry form and a downloadable CV.',
+    title: 'The Sabi Alaga',
+    blurb: 'Booking site for a Yoruba traditional wedding host. Lagos and Ibadan.',
+    photo: '/previews/cover-sabi-alaga.jpg',
+    preview: 'https://www.sabialaga.name.ng/',
+    external: true,
+    what: 'Sabi hosts introductions, engagements and traditional weddings with dobale, joy and order. The site introduces the work, shows real wedding clips and collects booking requests through a form that opens WhatsApp with everything ready to send.',
+    inside: [
+      'Fill the booking form at the bottom: it opens WhatsApp with your message ready',
+      'Watch the real wedding clips in the Work section',
+      'Read what past clients say about their day',
+    ],
+    chips: ['Live client site', 'Booking form', 'Video gallery'],
   },
   {
     track: 'landing',
-    name: 'Halima S.',
-    city: 'Kano',
-    title: 'Registration page for a school open day',
-    amount: 45000,
-    week: 3,
-    ask: 'A page that collects parent sign-ups for the open day.',
-    how: 'Used a lead capture form and a clear date block, then shared the link in parent groups.',
+    title: 'Oja',
+    blurb: 'Bookkeeping web app for market traders: invoices, stock and debtors.',
+    photo: '/previews/cover-oja.jpg',
+    preview: '/previews/oja.html',
+    what: 'Oja replaces the exercise book for Nigerian shops: send invoices on WhatsApp, track stock by the carton, chase debtors politely and see profit at the end of every day. The page carries a working demo with sample data from a provision store in Aba.',
+    inside: [
+      'Switch between the Invoices, Stock, Who owes me and Reports tabs',
+      'Change a quantity or tap Reorder on the stock table',
+      'Compare the pricing plans and try the sign-up form',
+    ],
+    chips: ['Working demo', 'Sample data', 'Charts and tables'],
+  },
+  {
+    track: 'ecommerce',
+    title: 'Adire & Co.',
+    blurb: 'Online store for an adire fashion house, with WhatsApp checkout.',
+    photo: '/previews/cover-adire.jpg',
+    preview: '/previews/adire-co.html',
+    what: 'Kaftans, shirts, wrap dresses and yardage from an Abeokuta dye house, sewn in Lagos. The store carries a full catalogue with colourway pickers, a cart, delivery prices for all 36 states and checkout over WhatsApp.',
+    inside: [
+      'Tap a colourway and watch the cloth change pattern and colour',
+      'Filter the collection by category or search it, then add to cart',
+      'Check delivery to any state and open the size guide',
+    ],
+    chips: ['Full store', 'Cart and filters', 'WhatsApp checkout'],
+  },
+  {
+    track: 'landing',
+    title: 'SunGrid Power',
+    blurb: 'Solar installer site with a live five-year savings calculator.',
+    photo: '/previews/cover-sungrid.jpg',
+    preview: '/previews/sungrid-power.html',
+    what: 'Solar and inverter systems for Nigerian homes, shops and clinics, installed in 3 to 5 days with payment plans. The page sizes a real system from your generator spend and plots fuel against solar over five years.',
+    inside: [
+      'Drag the fuel-spend dial and watch the kWh meter recalculate',
+      'Tap a load row to put it on the meter',
+      'Compare the four packages, then try the free site-visit form',
+    ],
+    chips: ['Live calculator', 'Quote builder', 'Payment plans'],
   },
 ];
 

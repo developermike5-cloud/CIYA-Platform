@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import MediaSlot from './MediaSlot';
-import { RESULT_FILTERS, STUDENT_WINS, naira, TRACK_SHORT, TrackId } from './data';
+import { STUDENT_WINS, TRACK_SHORT, TrackId } from './data';
 import './landing.css';
 
 const BADGE: Record<TrackId, string> = {
@@ -10,14 +10,13 @@ const BADGE: Record<TrackId, string> = {
   portfolio: 'bg-teal-300 text-teal-950',
 };
 
-/** Student results: sticky stacked cards that flip in 3D to the story. */
+/** Student results: sticky stacked cards that flip in 3D to a live preview of the project. */
 export default function StudentResults({ reduced }: { reduced: boolean }) {
-  const [filter] = useState<'all' | TrackId>('all');
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
   const stackRef = useRef<HTMLDivElement>(null);
   const ticking = useRef(false);
 
-  const wins = STUDENT_WINS.filter((w) => filter === 'all' || w.track === filter);
+  const wins = STUDENT_WINS;
 
   // Earlier cards scale down and dim slightly as later cards slide over them.
   useEffect(() => {
@@ -54,7 +53,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [reduced, filter, wins.length]);
+  }, [reduced, wins.length]);
 
   const toggleFlip = (i: number) => {
     setFlipped((prev) => {
@@ -73,7 +72,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
           Real clients. <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-orange-400">Real naira.</span>
         </h2>
         <p className="text-teal-200 text-[clamp(1rem,1.7vw,1.15rem)] leading-[1.7] max-w-[62ch] mt-[18px] mx-auto">
-          Scroll through four projects students delivered. Tap "Tap for the story" on a card to flip it and see the website and how it was built.
+          Scroll through four projects. Tap a card to flip it and the real website loads right there: scroll it, tap it, try the demos. You never leave this page.
         </p>
 
 
@@ -82,7 +81,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
             const isFlipped = flipped.has(i);
             return (
               <article
-                key={`${w.name}-${w.title}`}
+                key={w.title}
                 className={`stk ${isFlipped ? 'flipped' : ''}`}
                 style={{ ['--i' as string]: i }}
               >
@@ -97,8 +96,8 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                       <div className="pic min-w-0 flex flex-col gap-2.5">
                         <MediaSlot
                           ratio="4/3"
-                          label={`Photo of the project: ${w.title}`}
-                          spec="Photo or screenshot of the finished project · about 4:3 · at least 1000×750"
+                          label={`The ${w.title} project: ${w.blurb}`}
+                          spec="Cover of the finished project · about 4:3 · at least 1000×750"
                           src={w.photo}
                           className="rounded-[18px] flex-1 min-h-[250px]"
                         />
@@ -108,15 +107,13 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                           {TRACK_SHORT[w.track]}
                         </span>
                         <h3 className="text-[clamp(1.3rem,2.6vw,1.75rem)] font-extrabold leading-[1.15] text-teal-50 text-left">{w.title}</h3>
-                        <span className="text-sm text-teal-300 text-left">
-                          {w.name} · {w.city}
-                        </span>
+                        <span className="text-sm text-teal-300 text-left">{w.blurb}</span>
                         <div className="flex items-baseline justify-between gap-2.5 border-t border-dashed border-teal-700 pt-3.5 mt-auto">
-                          <b className="text-[1.8rem] leading-none font-extrabold text-amber-400">{naira(w.amount)}</b>
+                          <b className="text-[1.8rem] leading-none font-extrabold text-amber-400">Live preview</b>
                           <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-teal-300 text-right leading-[1.3]">
-                            first client
+                            flip the card
                             <br />
-                            week {w.week}
+                            to step inside
                           </span>
                         </div>
                         <button
@@ -125,7 +122,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                           onClick={() => toggleFlip(i)}
                           className="mt-1 self-start inline-flex items-center gap-2 rounded-full bg-amber-500 hover:bg-amber-400 text-teal-950 px-6 py-3 text-sm font-extrabold shadow-[0_10px_24px_-8px_rgba(245,158,11,.45)] transition-all hover:-translate-y-0.5"
                         >
-                          Tap for the story
+                          See it live
                           <RefreshCw className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
                         </button>
                       </div>
@@ -146,29 +143,40 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                             Live website preview
                           </span>
                         </div>
-                        <MediaSlot
-                          ratio="16/10"
-                          label={`Website preview: ${w.title}`}
-                          spec="Screenshot or short scroll recording of the live site · 16:10 · at least 1200×750"
-                          src={w.sitePreview}
-                          className="rounded-b-[18px] flex-1"
-                        />
+                        <div className="relative flex-1 min-h-[280px] md:min-h-[360px] rounded-b-[18px] overflow-hidden bg-white">
+                          {isFlipped && (
+                            <iframe
+                              key={`preview-${i}`}
+                              src={w.preview}
+                              title={`Live preview of ${w.title}`}
+                              className="absolute inset-0 h-full w-full border-0"
+                              sandbox={w.external ? 'allow-scripts allow-forms allow-same-origin' : 'allow-scripts allow-forms'}
+                              allow="autoplay; encrypted-media; fullscreen"
+                            />
+                          )}
+                        </div>
                       </div>
                       <div className="flex flex-col gap-3.5 py-3 pr-2.5 pl-1 min-w-0">
                         <div className="flex flex-col gap-3.5 text-sm leading-[1.6] text-teal-100 text-left">
                           <span>
-                            <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">The client asked for</strong>
-                            {w.ask}
+                            <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">What it does</strong>
+                            {w.what}
                           </span>
                           <span>
-                            <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">How it was done</strong>
-                            {w.how}
+                            <strong className="block text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-400 mb-1.5">Things to try</strong>
+                            <ul className="list-disc pl-4 flex flex-col gap-1">
+                              {w.inside.map((line) => (
+                                <li key={line}>{line}</li>
+                              ))}
+                            </ul>
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-2.5">
-                          <span className="bg-teal-950 border border-teal-800 rounded-full px-3 py-1.5 text-xs font-extrabold text-amber-300">{naira(w.amount)}</span>
-                          <span className="bg-teal-950 border border-teal-800 rounded-full px-3 py-1.5 text-xs font-extrabold text-amber-300">Week {w.week}</span>
-                          <span className="bg-teal-950 border border-teal-800 rounded-full px-3 py-1.5 text-xs font-extrabold text-amber-300">{TRACK_SHORT[w.track]}</span>
+                          {w.chips.map((chip) => (
+                            <span key={chip} className="bg-teal-950 border border-teal-800 rounded-full px-3 py-1.5 text-xs font-extrabold text-amber-300">
+                              {chip}
+                            </span>
+                          ))}
                         </div>
                         <button
                           type="button"
@@ -187,10 +195,7 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
         </div>
 
         <p className="mt-[26px] text-[13px] text-teal-300 max-w-[70ch] mx-auto text-center">
-          <span className="inline-block font-mono text-[10px] font-extrabold uppercase tracking-[0.1em] bg-amber-500/15 text-amber-300 border border-dashed border-amber-500 px-2 py-[5px] rounded-md mr-1.5">
-            Sample
-          </span>
-          These four projects are placeholders written for this design. Replace them with real students' work, with their permission, before launch.
+          The previews run inside the cards themselves: fully interactive, with nothing that takes you away from this page.
         </p>
       </div>
     </section>
