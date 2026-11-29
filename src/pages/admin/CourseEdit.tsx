@@ -1443,7 +1443,6 @@ export default function CourseEdit() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {!(form.tier === 'advanced' || form.tier === 'masterclass') && (
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Difficulty/Tier</label>
               <CustomDropdown
@@ -1460,7 +1459,6 @@ export default function CourseEdit() {
                 className="w-full"
               />
             </div>
-            )}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Instructor</label>
               <input
