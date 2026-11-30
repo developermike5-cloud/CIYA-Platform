@@ -322,6 +322,12 @@ export async function deleteBuzzGroup(groupId: string): Promise<void> {
   if (rtdb) {
     await remove(ref(rtdb, `buzz_groups/${groupId}`));
     await remove(ref(rtdb, `buzz_messages/${groupId}`));
+    // Comment threads are part of the group's chat history; clear them too.
+    try {
+      await remove(ref(rtdb, `buzz_comments/${groupId}`));
+    } catch (e) {
+      console.warn('deleteBuzzGroup: comment history cleanup skipped:', e);
+    }
   }
 
   localGroupsCache = localGroupsCache.filter((g) => g.id !== groupId);

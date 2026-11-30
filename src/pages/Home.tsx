@@ -5,6 +5,7 @@ import { useReducedMotion } from 'motion/react';
 import BrandingLogo from '../components/BrandingLogo';
 import LoginModal from '../components/LoginModal';
 import InstallGuide from '../components/InstallGuide';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { fetchAppAccessGate, isMobileBrowser, isRunningAsPwa } from '../utils/courseServer';
 import InteractiveTemplatesSphere from '../components/InteractiveTemplatesSphere';
 import { Star, X } from 'lucide-react';
@@ -111,7 +112,7 @@ const useLogin = () => {
   };
 };
 
-function Navbar({ onOpenLogin }: { onOpenLogin: () => void }) {
+function Navbar({ onOpenLogin, onInstall }: { onOpenLogin: () => void; onInstall?: () => void }) {
   const [user, setUser] = useState<any>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -142,6 +143,9 @@ function Navbar({ onOpenLogin }: { onOpenLogin: () => void }) {
     </>
   );
 
+  // Phones browse the site in a browser: the header button installs the app
+  // instead of logging in.
+  const phoneInstall = !isRunningAsPwa() && isMobileBrowser();
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
@@ -166,14 +170,26 @@ function Navbar({ onOpenLogin }: { onOpenLogin: () => void }) {
           )}
         </nav>
 
-        <button
-          type="button"
-          className="md:hidden px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-full text-xs shadow-lg shadow-amber-500/10 transition-all cursor-pointer"
-          aria-label="Login"
-          onClick={onOpenLogin}
-        >
-          Login
-        </button>
+        {phoneInstall ? (
+          <button
+            type="button"
+            className="md:hidden px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-full text-xs shadow-lg shadow-amber-500/10 transition-all cursor-pointer"
+            aria-label="Install the CIYA app"
+            title="Install the CIYA app"
+            onClick={onInstall}
+          >
+            Install
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="md:hidden px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-full text-xs shadow-lg shadow-amber-500/10 transition-all cursor-pointer"
+            aria-label="Login"
+            onClick={onOpenLogin}
+          >
+            Login
+          </button>
+        )}
       </div>
 
 
@@ -251,6 +267,22 @@ export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [showPopupBlocked, setShowPopupBlocked] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+
+  // The landing header button on a phone browser is INSTALL, not Login:
+  // Android gets the native install prompt right away, iPhone (which has no
+  // install prompt) and any device without a prompt ready get the guide.
+  const { installApp, isInstallable, isIOS } = usePWAInstall();
+  const handleInstallClick = async () => {
+    if (isIOS || !isInstallable) {
+      setShowInstallGuide(true);
+      return;
+    }
+    try {
+      await installApp();
+    } catch {
+      setShowInstallGuide(true);
+    }
+  };
 
   // The install guide takes over the whole screen: the landing page behind it
   // must not scroll while it is open.
@@ -343,7 +375,7 @@ export default function Home() {
 
   return (
     <div className="bg-teal-950 font-sans text-teal-50 min-h-screen selection:bg-amber-500/30 selection:text-amber-200 flex flex-col overflow-x-clip">
-      <Navbar onOpenLogin={handleLoginClick} />
+      <Navbar onOpenLogin={handleLoginClick} onInstall={handleInstallClick} />
       <main className="flex-1">
         <HeroSection reduced={reduced} />
         <InteractiveTemplatesSphere />
