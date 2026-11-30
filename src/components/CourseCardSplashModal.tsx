@@ -49,7 +49,7 @@ export default function CourseCardSplashModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1, transition: { duration: 0.15 } }}
         exit={{ opacity: 0, transition: { duration: 0.12 } }}
-        className="fixed inset-0 z-40 bg-slate-950/70"
+        className="fixed inset-0 z-[60] bg-slate-950/70"
         onClick={onClose}
       />
 
@@ -58,7 +58,7 @@ export default function CourseCardSplashModal({
         initial={{ y: '100%' }}
         animate={{ y: 0, transition: { type: 'spring', damping: 30, stiffness: 640, mass: 0.9 } }}
         exit={{ y: '100%', transition: { duration: 0.18, ease: 'easeIn' } }}
-        className="fixed inset-x-0 bottom-[62px] sm:bottom-[68px] z-40 max-w-lg mx-auto bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[calc(85dvh-64px)] overflow-hidden font-sans select-none text-left"
+        className="fixed inset-x-0 bottom-0 z-[60] max-w-lg mx-auto bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[90dvh] overflow-hidden font-sans select-none text-left"
       >
         {/* Grab Handle & Sheet Header */}
         <div className="p-4 pb-2.5 border-b border-slate-100 shrink-0 bg-white">
@@ -199,7 +199,7 @@ export default function CourseCardSplashModal({
         </div>
 
         {/* Modal Sticky Bottom Action: Leads to Course Description & Syllabus Page */}
-        <div className="p-4 border-t border-slate-100 bg-white shrink-0">
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white shrink-0">
           <button
             type="button"
             onClick={() => {

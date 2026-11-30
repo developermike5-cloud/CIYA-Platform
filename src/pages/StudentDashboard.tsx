@@ -9522,7 +9522,7 @@ export default function StudentDashboard() {
       {/* Mobile Native App Bottom Navigation Bar */}
       {(!isBuzzChatActive || currentView !== 'buzz') && !(currentView === 'courses' && !!selectedCourseId && new URLSearchParams(location.search).get('syllabus') === 'false') && !isStudyStatsOpen && currentView !== 'profile' && currentView !== 'membership' && currentView !== 'quizscores' && currentView !== 'notificationsettings' && (currentView as string) !== 'notifications' && !isNotificationsPopupOpen && (
         <nav 
-          className="ciya-bottom-nav md:hidden fixed bottom-0 inset-x-0 z-50 bg-gradient-to-b from-slate-900 via-slate-900 to-[#052e23] border-t border-white/10 shadow-[0_-10px_36px_rgba(6,95,70,0.45)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)] select-none transition-all duration-300"
+          className={`ciya-bottom-nav md:hidden fixed bottom-0 inset-x-0 z-50 bg-gradient-to-b from-slate-900 via-slate-900 to-[#052e23] border-t border-white/10 shadow-[0_-10px_36px_rgba(6,95,70,0.45)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)] select-none transition-all duration-300 ${isCourseCardSplashOpen ? 'translate-y-full opacity-0 pointer-events-none' : ''}`}
           aria-label="Mobile Navigation"
         >
         <div className="grid grid-cols-5 items-center max-w-lg mx-auto relative">
