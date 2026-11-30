@@ -285,7 +285,10 @@ export async function createBuzzGroup(group: Omit<BuzzGroup, 'id' | 'createdAt'>
   };
 
   if (rtdb) {
-    await set(ref(rtdb, `buzz_groups/${newGroupId}`), groupData);
+    // cleanObject strips undefined fields (an empty image URL, rules or a
+    // 0-minute post cooldown): the Realtime Database rejects any write that
+    // carries an undefined value with "value argument contains undefined".
+    await set(ref(rtdb, `buzz_groups/${newGroupId}`), cleanObject(groupData));
   }
 
   localGroupsCache = [groupData, ...localGroupsCache];

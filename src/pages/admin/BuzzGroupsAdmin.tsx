@@ -254,7 +254,8 @@ export default function BuzzGroupsAdmin() {
           isProOnly: isProOnly,
           isAdminOnly: isAdminOnly,
           rules: groupRules.trim() || undefined,
-          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60)) || undefined
+          // Always a number: 0 means "no cooldown" and clears an existing one
+          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60))
         });
         setActionSuccess(`Group "${groupName}" updated successfully.`);
       } else {
@@ -267,7 +268,8 @@ export default function BuzzGroupsAdmin() {
           isProOnly: isProOnly,
           isAdminOnly: isAdminOnly,
           rules: groupRules.trim() || undefined,
-          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60)) || undefined,
+          // Always a number: 0 means "no cooldown" and survives the write
+          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60)),
           createdBy: adminEmail
         });
         setActionSuccess(`New group "${groupName}" created successfully.`);
