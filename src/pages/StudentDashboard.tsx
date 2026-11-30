@@ -5590,6 +5590,29 @@ export default function StudentDashboard() {
   }, [currentUser?.uid, userProfile?.fullName, userProfile?.photoURL, isAdmin]);
 
   const [dbNotifications, setDbNotifications] = useState<any[]>([]);
+  // New students start on a clean slate: broadcast ("all") notifications
+  // created before this account existed stay history-only and never render
+  // for them. Addressed notifications (userId = their uid) only ever existed
+  // after their account, so they need no cutoff. Legacy profiles without a
+  // createdAt keep their full history.
+  const scopedDbNotifications = useMemo(() => {
+    const toSec = (v: any): number => {
+      if (!v) return 0;
+      if (typeof v === 'number') return v > 1e12 ? v / 1000 : v;
+      if (typeof v?.seconds === 'number') return v.seconds;
+      if (typeof v?.toMillis === 'function') return v.toMillis() / 1000;
+      if (typeof v === 'string') { const t = Date.parse(v); return Number.isNaN(t) ? 0 : t / 1000; }
+      return 0;
+    };
+    const accountSec = toSec(userProfile?.createdAt);
+    if (!accountSec) return dbNotifications;
+    return dbNotifications.filter((n: any) => {
+      const isBroadcast = n.userId === 'all' || n.type === 'system_broadcast';
+      if (!isBroadcast) return true;
+      const notifSec = toSec(n.createdAt);
+      return !notifSec || notifSec >= accountSec - 1;
+    });
+  }, [dbNotifications, userProfile?.createdAt]);
   // Notification ids this account has personally read among broadcast
   // ("all") notifications, backed by the readReceipts subcollection.
   const [broadcastReadIds, setBroadcastReadIds] = useState<Set<string>>(new Set<string>());
@@ -5698,7 +5721,7 @@ export default function StudentDashboard() {
   const pushBannerOfferedRef = useRef(false);
   // In-app channel toggle: when the student switches in-app alerts off, the
   // bell, splash and desk show nothing, exactly like an empty notifications list.
-  const visibleDbNotifications = notifPrefs.inApp ? dbNotifications : [];
+  const visibleDbNotifications = notifPrefs.inApp ? scopedDbNotifications : [];
   const unreadNotificationsCount = visibleDbNotifications.filter(x => !notifIsRead(x)).length;
 
 
@@ -5707,7 +5730,7 @@ export default function StudentDashboard() {
     if (!currentUser?.uid) return;
     setDbNotifications((prev) => prev.map((n: any) => (n.id === id ? { ...n, isRead: true } : n)));
     try {
-      const target = dbNotifications.find((n: any) => n.id === id);
+      const target = scopedDbNotifications.find((n: any) => n.id === id);
       if (target && (target.userId === 'all' || target.type === 'system_broadcast')) {
         // Broadcasts never flip the shared isRead flag: each account writes its
         // own read receipt, so one person marking read does not affect others.
@@ -5725,7 +5748,7 @@ export default function StudentDashboard() {
     if (!currentUser?.uid) return;
     setDbNotifications((prev) => prev.map((n: any) => ({ ...n, isRead: true })));
     try {
-      const unreadList = dbNotifications.filter((x: any) => !notifIsRead(x));
+      const unreadList = scopedDbNotifications.filter((x: any) => !notifIsRead(x));
       for (const item of unreadList) {
         if (item.userId === 'all' || item.type === 'system_broadcast') {
           setBroadcastReadIds((prev) => new Set(prev).add(item.id));

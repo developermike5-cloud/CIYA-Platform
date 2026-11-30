@@ -1309,7 +1309,7 @@ export default function UsersAdmin() {
                 <button
                   onClick={async () => {
                     const courseId = u.paidCourseRequestedCourseId || u.paidCourseRequest.courseId;
-                    const patch = { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId), advancedAllAccess: true };
+                    const patch = { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId) };
                     try {
                       await updateDoc(doc(db, 'users', u.id), patch);
       try { fetchUsers('All', true); } catch {}
