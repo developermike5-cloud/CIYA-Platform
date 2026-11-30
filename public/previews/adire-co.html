@@ -706,10 +706,8 @@ addEventListener('scroll',()=>$('#hdr').classList.toggle('scrolled',scrollY>12),
 
 /* ---------- boot ---------- */
 $('#f-state').insertAdjacentHTML('beforeend',ST.map(s=>`<option>${s}</option>`).join(''));
-$('#dockAv').innerHTML=ronkeAv();$('#agAv').innerHTML=ronkeAv();$('#agWa').href=wa('Hello Adire & Co., I would like to speak to someone about an order.');
-buildStage();buildTiles();buildReveal();renderChips();renderGrid();renderCart();setMode(false);
+buildStage();buildTiles();buildReveal();renderChips();renderGrid();renderCart();
 if(io){new IntersectionObserver((es,o)=>es.forEach(x=>{if(x.isIntersecting){$('#procGrid').classList.add('go');o.disconnect()}})).observe($('#procGrid'))}else $('#procGrid').classList.add('go');
-getSample().then(s=>{if(s)setMode(true)});
 })();
 </script>
 

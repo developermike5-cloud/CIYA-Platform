@@ -508,7 +508,7 @@ document.addEventListener('click',e=>{
   if((el=c('[data-pick]'))){const p=PK[+el.dataset.pick];$('#note').value=`I am interested in the ${p.n} package (${p.kva} kVA, ${p.kwh} kWh, ${p.pan} panels), ${fmt(price(p.kva,p.kwh,p.pan))}.`;$('#quote').scrollIntoView({behavior:reduce?'auto':'smooth'});toast('Package added to your quote request');return}
   if((el=c('[data-pay]'))){payMode=el.dataset.pay;$$('[data-pay]').forEach(b=>b.setAttribute('aria-pressed',b===el));buildPk();return}
   if((el=c('[data-book]'))){prefill();$('#quote').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
-  if((el=c('[data-show]')){$('#calc').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
+  if((el=c('[data-show]'))){$('#calc').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
 });
 $('#mSpend').addEventListener('input',e=>{C.spend=+e.target.value;calc()});
 $('#hrs').addEventListener('input',e=>{C.hrs=+e.target.value;calc()});
