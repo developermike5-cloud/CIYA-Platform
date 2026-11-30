@@ -50,51 +50,43 @@ export function buildLoginEmailHtml(opts: LoginEmailOpts): { subject: string; ht
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background-color:#e8f0ef;font-family:Arial,Helvetica,sans-serif;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your CIYA login details for ${esc(course)}: temporary password and access code inside.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#e8f0ef;padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#e8f0ef;padding:20px 10px;">
 <tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;background-color:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(2,6,23,0.12);">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;">
 
 <!-- Header -->
-<tr><td style="background-color:#020617;padding:30px 40px 22px 40px;text-align:center;">
+<tr><td style="background-color:#020617;padding:26px 24px 18px 24px;text-align:center;">
   <div style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#ffffff;">CIYA</div>
   <div style="font-size:10px;letter-spacing:3px;color:#5eead4;margin-top:6px;">CREATE IT YOURSELF ACADEMY</div>
   <div style="height:3px;width:64px;background-color:#f59e0b;margin:14px auto 0 auto;border-radius:2px;">&nbsp;</div>
 </td></tr>
 
 <!-- Body -->
-<tr><td style="padding:34px 40px 8px 40px;background-color:#ffffff;">
+<tr><td style="padding:28px 24px 6px 24px;background-color:#ffffff;">
   <span style="display:inline-block;background-color:${badgeBg};color:${badgeColor};font-size:11px;font-weight:bold;letter-spacing:2px;padding:7px 14px;border-radius:999px;">${badge}</span>
-  <h1 style="margin:16px 0 0 0;font-size:24px;line-height:1.3;color:#0f172a;">${headline}</h1>
+  <h1 style="margin:16px 0 0 0;font-size:21px;line-height:1.35;color:#0f172a;">${headline}</h1>
   <p style="margin:12px 0 0 0;font-size:15px;line-height:1.65;color:#334155;">${intro}</p>
 </td></tr>
 
 <!-- Login details card -->
-<tr><td style="padding:20px 40px 0 40px;background-color:#ffffff;">
+<tr><td style="padding:18px 24px 0 24px;background-color:#ffffff;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;">
-    <tr><td style="padding:18px 22px 6px 22px;">
+    <tr><td style="padding:16px 18px 4px 18px;">
       <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#0f766e;text-transform:uppercase;">Your login details</div>
     </td></tr>
-    <tr><td style="padding:4px 22px 0 22px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        <tr>
-          <td style="padding:8px 0;font-size:13px;color:#475569;width:150px;">Email address</td>
-          <td style="padding:8px 0;font-size:13px;color:#0f172a;font-weight:bold;">${esc(opts.toEmail)}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 0;font-size:13px;color:#475569;">Temporary password</td>
-          <td style="padding:8px 0;"><span style="display:inline-block;background-color:#0f172a;color:#5eead4;font-family:'Courier New',Courier,monospace;font-size:14px;font-weight:bold;letter-spacing:1px;padding:7px 12px;border-radius:8px;">${esc(opts.tempPassword)}</span></td>
-        </tr>
-        <tr>
-          <td style="padding:10px 0 16px 0;font-size:13px;color:#475569;vertical-align:top;">CIYA access code</td>
-          <td style="padding:10px 0 16px 0;"><span style="display:inline-block;background-color:#fef3c7;border:1px solid #fcd34d;color:#78350f;font-family:'Courier New',Courier,monospace;font-size:14px;font-weight:bold;letter-spacing:2px;padding:7px 12px;border-radius:8px;">${esc(opts.ciyaCode)}</span><div style="font-size:12px;color:#92400e;margin-top:6px;line-height:1.5;">This code unlocks <strong>${esc(course)}</strong>. Only you and the academy admin can see it.</div></td>
-        </tr>
-      </table>
+    <tr><td style="padding:4px 18px 0 18px;">
+      <div style="padding:8px 0;font-size:12px;color:#475569;">Email address</div>
+      <div style="padding:0 0 10px 0;font-size:14px;color:#0f172a;font-weight:bold;word-break:break-all;">${esc(opts.toEmail)}</div>
+      <div style="padding:2px 0;font-size:12px;color:#475569;">Temporary password</div>
+      <div style="padding:0 0 10px 0;"><span style="display:inline-block;background-color:#0f172a;color:#5eead4;font-family:'Courier New',Courier,monospace;font-size:14px;font-weight:bold;letter-spacing:1px;padding:7px 12px;border-radius:8px;">${esc(opts.tempPassword)}</span></div>
+      <div style="padding:2px 0;font-size:12px;color:#475569;">CIYA access code</div>
+      <div style="padding:0 0 14px 0;"><span style="display:inline-block;background-color:#fef3c7;border:1px solid #fcd34d;color:#78350f;font-family:'Courier New',Courier,monospace;font-size:14px;font-weight:bold;letter-spacing:2px;padding:7px 12px;border-radius:8px;">${esc(opts.ciyaCode)}</span><div style="font-size:12px;color:#92400e;margin-top:6px;line-height:1.5;">This code unlocks <strong>${esc(course)}</strong>. Only you and the academy admin can see it.</div></div>
     </td></tr>
   </table>
 </td></tr>
 
 <!-- Next steps -->
-<tr><td style="padding:22px 40px 0 40px;background-color:#ffffff;">
+<tr><td style="padding:20px 24px 0 24px;background-color:#ffffff;">
   <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#0f172a;text-transform:uppercase;">What to do next</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">
     <tr><td style="padding:6px 0;font-size:14px;line-height:1.6;color:#334155;"><strong style="color:#0d9488;">1.</strong>&nbsp; Install the CIYA app on your phone (or open it if it is already installed).</td></tr>
@@ -105,13 +97,13 @@ export function buildLoginEmailHtml(opts: LoginEmailOpts): { subject: string; ht
 </td></tr>
 
 <!-- CTA -->
-<tr><td style="padding:26px 40px 30px 40px;background-color:#ffffff;text-align:center;">
+<tr><td style="padding:24px 24px 26px 24px;background-color:#ffffff;text-align:center;">
   <a href="${esc(opts.appUrl)}" style="display:inline-block;background-color:#f59e0b;color:#78350f;font-size:14px;font-weight:bold;letter-spacing:1px;text-decoration:none;padding:14px 34px;border-radius:999px;">Open CIYA</a>
   <p style="margin:14px 0 0 0;font-size:12px;line-height:1.6;color:#64748b;">Keep this email safe. You will need your CIYA access code again.</p>
 </td></tr>
 
 <!-- Footer -->
-<tr><td style="background-color:#020617;padding:24px 40px;text-align:center;">
+<tr><td style="background-color:#020617;padding:20px 24px;text-align:center;">
   <div style="font-size:12px;color:#5eead4;font-weight:bold;letter-spacing:1px;">Create It Yourself Academy (CIYA)</div>
   <div style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.6;">Bridging the digital skill gap in Nigeria and Africa, one youth at a time.<br />&copy; ${year} Create It Yourself Academy (CIYA). All rights reserved.</div>
 </td></tr>
