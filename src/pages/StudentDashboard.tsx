@@ -6358,6 +6358,7 @@ export default function StudentDashboard() {
   const [activationCode, setActivationCode] = useState('');
   const [activationError, setActivationError] = useState('');
   const [showCongratsPopup, setShowCongratsPopup] = useState(false);
+  const [advancedUnlockedCourse, setAdvancedUnlockedCourse] = useState<any | null>(null);
   const [courseCompletionModal, setCourseCompletionModal] = useState<any | null>(null);
   const [unlocking, setUnlocking] = useState(false);
 
@@ -10130,13 +10131,15 @@ export default function StudentDashboard() {
               </h2>
               
               <p className="text-slate-600 text-sm leading-relaxed">
-                Your admission profile and CIYA Five days Free Website Development Training benefits have been fully verified and activated. We are incredibly excited to welcome you into our intensive training cohort.
+                {advancedUnlockedCourse
+                  ? `Your enrollment for "${advancedUnlockedCourse.title}" has been verified and activated. You now have full access to the advanced classroom.`
+                  : 'Your admission profile and CIYA Five days Free Website Development Training benefits have been fully verified and activated. We are incredibly excited to welcome you into our intensive training cohort.'}
               </p>
 
               <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 text-left mt-6">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Your Enrolled Course Pathway:</span>
                 <p className="font-extrabold text-slate-800 text-base md:text-lg mt-1 flex items-center gap-2">
-                  📚 {userProfile?.recommendedPath || userProfile?.courseType || "Custom Tech Track"}
+                  📚 {advancedUnlockedCourse?.title || userProfile?.recommendedPath || userProfile?.courseType || "Custom Tech Track"}
                 </p>
                 <p className="text-xs text-slate-500 mt-1 italic">
                   Course access has been fully unlocked. Your course tracks, daily milestones, and training assets are ready in your portal.
@@ -10146,7 +10149,7 @@ export default function StudentDashboard() {
 
             <div className="mt-8">
               <button
-                onClick={() => setShowCongratsPopup(false)}
+                onClick={() => { setShowCongratsPopup(false); setAdvancedUnlockedCourse(null); }}
                 className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold text-lg rounded-xl transition-all shadow-xl shadow-slate-900/15 cursor-pointer transform active:scale-95 border-0"
               >
                 Enter Dashboard 🚀
@@ -10407,9 +10410,11 @@ export default function StudentDashboard() {
                     }
                   }
 
+                  const unlockedCourseCopy = { ...advancedPaymentCourse };
                   setAdvancedPaymentCourse(null);
                   setSelectedCourseId(courseId);
                   navigate(`/dashboard?view=courses&courseId=${courseId}`);
+                  setAdvancedUnlockedCourse(unlockedCourseCopy);
                   setShowCongratsPopup(true);
                   showToast(`🎉 Success! Advanced track unlocked!`);
                 } catch (err: any) {
