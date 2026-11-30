@@ -174,10 +174,7 @@ function Footer() {
     <footer className="bg-teal-950 border-t border-teal-900 pt-20 pb-8 px-6 md:px-12 lg:px-24">
       <div className="max-w-[1152px] mx-auto grid grid-cols-2 md:grid-cols-[1.6fr_1fr_1fr_1fr] gap-x-8 gap-y-10 md:gap-11 mb-14 w-full">
         <div className="col-span-2 md:col-span-1">
-          <a href="#home" aria-label="CIY Academy home" className="inline-flex hover:opacity-85 transition-opacity">
-            <BrandingLogo size="sm" />
-          </a>
-          <p className="text-sm text-teal-300 leading-[1.7] max-w-[20rem] mt-3">
+          <p className="text-sm text-teal-300 leading-[1.7] max-w-[20rem]">
             Create It Yourself Academy: bridging the digital skill gap in Nigeria and Africa, one youth at a time.
           </p>
         </div>
@@ -196,7 +193,6 @@ function Footer() {
           <ul className="list-none m-0 p-0 flex flex-col gap-3.5">
             <li><a href="#home" className="text-sm text-teal-400 hover:text-teal-200 transition-colors">About CIYA</a></li>
             <li><a href="#mission" className="text-sm text-teal-400 hover:text-teal-200 transition-colors">Our Mission</a></li>
-            <li><Link to="/dashboard?view=prompts" className="text-sm text-amber-400 hover:text-amber-200 font-bold transition-colors">✨ Prompt Generator Track</Link></li>
             <li><a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="text-sm text-teal-400 hover:text-teal-200 transition-colors">Community</a></li>
             <li><a href="#" className="text-sm text-teal-400 hover:text-teal-200 transition-colors">Blog</a></li>
           </ul>
