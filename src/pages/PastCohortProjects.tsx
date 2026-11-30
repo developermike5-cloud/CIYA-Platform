@@ -165,12 +165,10 @@ export default function PastCohortProjects() {
 
   const handleMouseMove = (e: MouseEvent) => {
     if (!isDragging.current) return;
+    // Horizontal rotation only: the sphere never tilts vertically.
     const deltaX = e.clientX - startMouse.current.x;
-    const deltaY = e.clientY - startMouse.current.y;
-    
     const sensitivity = 0.004;
     setRotY(lastRotY.current + deltaX * sensitivity);
-    setRotX(Math.max(-1.4, Math.min(1.4, lastRotX.current - deltaY * sensitivity)));
   };
 
   const handleMouseUp = () => {
@@ -191,16 +189,16 @@ export default function PastCohortProjects() {
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!isDragging.current || e.touches.length === 0) return;
-    if (e.cancelable) {
-      e.preventDefault();
-    }
     const touch = e.touches[0];
     const deltaX = touch.clientX - startMouse.current.x;
     const deltaY = touch.clientY - startMouse.current.y;
-    
+    // A mostly-vertical swipe belongs to the page scroll: never grab it.
+    if (Math.abs(deltaY) > Math.abs(deltaX)) return;
+    if (e.cancelable) {
+      e.preventDefault();
+    }
     const sensitivity = 0.006;
     setRotY(lastRotY.current + deltaX * sensitivity);
-    setRotX(Math.max(-1.4, Math.min(1.4, lastRotX.current - deltaY * sensitivity)));
   };
 
   const handleTouchEnd = () => {
@@ -365,7 +363,7 @@ export default function PastCohortProjects() {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="relative w-full max-w-[900px] h-[380px] sm:h-[500px] md:h-[620px] lg:h-[720px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-none mt-10 sm:mt-0"
+          className="relative w-full max-w-[900px] h-[380px] sm:h-[500px] md:h-[620px] lg:h-[720px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-pan-y mt-10 sm:mt-0"
         >
           {/* Sphere center ambient lighting */}
           <div className="absolute w-64 h-64 rounded-full bg-teal-400/5 blur-[90px] pointer-events-none" />

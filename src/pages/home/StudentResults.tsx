@@ -108,14 +108,6 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                         </span>
                         <h3 className="text-[clamp(1.3rem,2.6vw,1.75rem)] font-extrabold leading-[1.15] text-teal-50 text-left">{w.title}</h3>
                         <span className="text-sm text-teal-300 text-left">{w.blurb}</span>
-                        <div className="flex items-baseline justify-between gap-2.5 border-t border-dashed border-teal-700 pt-3.5">
-                          <b className="text-[1.8rem] leading-none font-extrabold text-amber-400">Live preview</b>
-                          <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-teal-300 text-right leading-[1.3]">
-                            flip the card
-                            <br />
-                            to step inside
-                          </span>
-                        </div>
                         <button
                           type="button"
                           aria-pressed={false}
@@ -125,6 +117,14 @@ export default function StudentResults({ reduced }: { reduced: boolean }) {
                           See it live
                           <RefreshCw className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
                         </button>
+                        <div className="mt-auto flex items-baseline justify-between gap-2.5 border-t border-dashed border-teal-700 pt-3.5">
+                          <b className="text-[1.8rem] leading-none font-extrabold text-amber-400">Live preview</b>
+                          <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-teal-300 text-right leading-[1.3]">
+                            flip the card
+                            <br />
+                            to step inside
+                          </span>
+                        </div>
                       </div>
                     </div>
 
