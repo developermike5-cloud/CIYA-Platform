@@ -352,7 +352,7 @@ function CourseAccessCodeModal({
       : 'Enter the advanced class passcode';
   const hint = codeType === 'ciya'
     ? 'Check your welcome email for the CIYA access code that unlocks your first registered course. Enter the whole code, including the CIYA- prefix.'
-    : 'Ask CIYA admin support for the current 6-digit classroom passcode (it rotates every 15 minutes).';
+    : 'Ask CIYA admin support for the current 6-digit classroom passcode.';
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
       <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 text-slate-800">
@@ -3092,7 +3092,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                   ⚠️ Access Revoked by Administration
                 </span>
                 <p className="text-xs md:text-sm text-rose-950 leading-relaxed font-bold">
-                  Your access to this advanced training course has been revoked. To unlock this course again, please enter the valid rotating access passcode or complete authorization.
+                  Your access to this advanced training course has been revoked. To unlock this course again, please enter the valid access passcode or contact administration.
                 </p>
               </div>
             )}

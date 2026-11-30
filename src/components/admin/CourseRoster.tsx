@@ -94,6 +94,21 @@ export default function CourseRoster({
         for (const u of users) {
           const p: any = u.progress || {};
           const reg: string[] = Array.isArray(u.registeredCourses) ? u.registeredCourses : [];
+          // A student whose access to this course was revoked by the admin no
+          // longer appears in the roster at all. The revoke writes accessStatus
+          // 'revoked' under the course id, the course title and any matching
+          // progress key, so match all three.
+          const cloneIdLower = String(expressClone?.id || '').toLowerCase().trim();
+          const titleL = courseTitleLower.trim();
+          const isRevokedHere = Object.keys(p).some((key) => {
+            const k = String(key).toLowerCase().trim();
+            const idL = String(courseId).toLowerCase().trim();
+            const keyMatches = k === idL
+              || (cloneIdLower && k === cloneIdLower)
+              || (!!titleL && (k === titleL || k.includes(titleL)));
+            return keyMatches && p[key]?.accessStatus === 'revoked';
+          });
+          if (isRevokedHere) continue;
           const inMain = !!p[courseId];
           const inClone = !!(expressClone && p[expressClone.id]);
           const inReg = reg.includes(courseId) || !!(expressClone && reg.includes(expressClone.id));
