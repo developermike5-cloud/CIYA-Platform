@@ -152,16 +152,8 @@ export default function CourseCardSplashModal({
           </div>
 
           {/* Quick Metrics Grid */}
-          <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 text-center">
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-center text-indigo-600">
-                <Play className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-black text-slate-900">{totalVideos}</div>
-              <div className="text-[10px] font-bold text-slate-500">Video Lessons</div>
-            </div>
-
-            <div className="space-y-0.5 border-x border-slate-200">
+          <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 text-center">
+            <div className="space-y-0.5 border-r border-slate-200">
               <div className="flex items-center justify-center text-amber-500">
                 <FileText className="w-4 h-4" />
               </div>
