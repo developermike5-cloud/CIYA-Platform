@@ -41,7 +41,7 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
       className="text-left w-full h-full flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer overflow-hidden group select-none relative p-0"
     >
       {/* Card Header / Banner */}
-      <div className="relative w-full aspect-[16/10] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
+      <div className="relative w-full aspect-[3/4] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
         {(course.thumbnail || (course as any).thumbnailUrl) ? (
           <img 
             src={course.thumbnail || (course as any).thumbnailUrl} 
@@ -85,12 +85,12 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
       </div>
 
       {/* Card Body */}
-      <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between gap-2">
+      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
         <div className="space-y-1">
-          <h4 className="text-xs sm:text-sm font-black text-slate-900 leading-snug line-clamp-2 group-hover:text-indigo-600 transition-colors">
+          <h4 className="text-sm sm:text-base font-black text-slate-900 leading-snug group-hover:text-indigo-600 transition-colors">
             {course.title}
           </h4>
-          <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold line-clamp-1">
+          <p className="text-[11px] sm:text-xs text-slate-500 font-semibold line-clamp-2">
             {course.tagline || course.subtitle || `${course.days?.length || 5} Modules · Practical Walkthrough`}
           </p>
         </div>
@@ -99,7 +99,7 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
         <div className="pt-1.5 border-t border-slate-100 mt-auto">
           {isEnrolled ? (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-extrabold">
+              <div className="flex items-center justify-between text-[11px] font-extrabold">
                 <span className="text-slate-500">Progress</span>
                 <span className={isCompleted ? 'text-emerald-600' : 'text-indigo-600'}>
                   {progressPercent}%
@@ -117,7 +117,7 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
               <span>{totalVideos} Lessons</span>
               <span className="font-black text-indigo-600 group-hover:underline">
                 View →
