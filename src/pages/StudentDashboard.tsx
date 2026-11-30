@@ -5635,6 +5635,14 @@ export default function StudentDashboard() {
 
   // Subscriptions to notifications
   useEffect(() => {
+    // Account-scoped, never session- or device-scoped: the moment the signed-in
+    // account changes (or signs out), this device's in-memory notification list
+    // and read receipts are wiped, so logging into a different account on the
+    // same phone can never inherit the previous account's history. The fresh
+    // list below is fetched for the new uid alone and scoped to that account's
+    // own createdAt.
+    setDbNotifications([]);
+    setBroadcastReadIds(new Set<string>());
     if (!currentUser) return;
     const targets = ['all', currentUser.uid];
     if (isAdmin) {
