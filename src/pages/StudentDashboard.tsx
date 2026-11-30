@@ -1592,9 +1592,10 @@ interface QuizModalProps {
   onClose: () => void;
   showToast: (msg: string) => void;
   isExpress?: boolean;
+  isAdvanced?: boolean;
 }
 
-function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProfile, setUserProfile, onSuccess, onClose, showToast, isExpress = false }: QuizModalProps) {
+function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProfile, setUserProfile, onSuccess, onClose, showToast, isExpress = false, isAdvanced = false }: QuizModalProps) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, any>>({});
   const [submitted, setSubmitted] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -1757,7 +1758,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
 
         {!submitted ? (
           <div className="space-y-5">
-            <div className="flex items-center justify-between border-b pb-2">
+            <div className="flex items-center justify-between border-b pb-2 pr-9">
               <span className="text-[10px] font-black uppercase text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full tracking-wider">
                 🧠 Knowledge Check ({checkType.toUpperCase()})
               </span>
@@ -1766,7 +1767,8 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
               </span>
             </div>
 
-            {/* Leaderboard & First Attempt Warning Banner */}
+            {/* Leaderboard & First Attempt Warning Banner (beginner cohort only: advanced checks are practice) */}
+            {!isAdvanced && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-[11px] text-amber-900 leading-relaxed font-semibold flex items-start gap-2.5">
               <span className="text-sm select-none">⚠️</span>
               <div>
@@ -1774,6 +1776,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
                 Please take this check seriously. <span className="underline font-black">Only your first attempt score</span> will be recorded and aggregated for the daily Live Leaderboard! High-ranking scholars win prestigious benefits, study discounts, and recruitment support backed by CIYA sponsors.
               </div>
             </div>
+            )}
 
             <h4 className="font-black text-slate-950 text-base md:text-lg leading-relaxed">
               {checkType === 'mcq' ? activeQuestion.question : checkType === 'tf' ? activeQuestion.statement : (activeQuestion.headline || 'Read this factsheet:')}
@@ -2948,6 +2951,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
             ← Back
           </button>
           <div className="min-w-0 flex-1 space-y-1.5">
+            {!isCourseAdvanced && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md border border-indigo-100">
                 CLASSROOM HUB
@@ -2962,6 +2966,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                 </span>
               )}
             </div>
+            )}
             <h2 className="font-extrabold text-lg md:text-2xl lg:text-3xl text-slate-900 leading-tight tracking-tight sm:whitespace-normal">
               {course.title}
             </h2>
@@ -3005,6 +3010,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           >
             Classroom Lessons
           </button>
+          {(course.days || []).some((d: any) => d.assignment && (d.assignment.prompt || d.assignment.dueNote)) && (
           <button
             onClick={() => updateParams({ assignment: 'true' })}
             className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all border-0 cursor-pointer ${
@@ -3013,6 +3019,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           >
             Assignment Portal
           </button>
+          )}
         </div>
       )}
 
@@ -3255,7 +3262,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           <div className="border-b pb-3 flex items-center justify-between px-1 sm:px-0">
             <div className="space-y-0.5">
               <span className="text-xs font-black uppercase text-indigo-700 tracking-wider">Course Syllabus Navigation</span>
-              <h4 className="text-base md:text-lg font-black text-slate-900">🗓️ Guided Training {isCourseAdvanced ? 'Module' : 'Daily'} Schedule</h4>
+              {!isCourseAdvanced && (
+                <h4 className="text-base md:text-lg font-black text-slate-900">🗓️ Guided Training Daily Schedule</h4>
+              )}
             </div>
             <span className="text-sm bg-slate-100 text-slate-800 px-3 py-1 rounded-lg font-extrabold border border-slate-200">
               {totalWatchedCount} of {totalVideos} Clips Completed
@@ -3347,10 +3356,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                               if (isUnlocked) {
                                 handleGoToVideo(di, vi);
                               } else {
-                                showCiyaToast("This lesson is locked! Complete preceding lesson's understanding check to unlock.");
+                                showCiyaToast("This lesson is locked! Complete the quiz on the previous lesson first to unlock it.");
                               }
                             }}
-                            disabled={!isUnlocked}
                             className={`w-full rounded-xl p-3.5 sm:p-4 md:p-5 flex items-center justify-between text-xs md:text-sm transition-all pointer-events-auto cursor-pointer border ${
                               isVidCurrent
                                 ? 'bg-indigo-600 text-white border-indigo-600 font-extrabold shadow-md'
@@ -3756,6 +3764,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           onClose={() => setShowQuizModal(false)}
           showToast={showToast}
           isExpress={isExpress}
+          isAdvanced={isCourseAdvanced}
         />
       )}
 
