@@ -41,12 +41,12 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
       className="text-left w-full h-full flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer overflow-hidden group select-none relative p-0"
     >
       {/* Card Header / Banner */}
-      <div className="relative w-full aspect-[3/4] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
+      <div className="relative w-full aspect-[16/9] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
         {(course.thumbnail || (course as any).thumbnailUrl) ? (
           <img 
             src={course.thumbnail || (course as any).thumbnailUrl} 
             alt={course.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
             referrerPolicy="no-referrer"
           />
         ) : (
