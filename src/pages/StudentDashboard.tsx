@@ -17,6 +17,8 @@ import { Course, CourseDay, CourseVideo } from '../types';
 import { Compass, User as UserIcon, BookOpen, LogOut, Lock, Menu, X, CheckCircle, Edit3, Save, Clock, MessageCircle, ArrowLeft, Play, ExternalLink, Sparkles, ChevronDown, ChevronUp, Bell, FileText, Wifi, WifiOff, Award, ChevronRight, MoreHorizontal, Smartphone, Download, RefreshCw, Lightbulb, LayoutTemplate } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import BrandingLogo from '../components/BrandingLogo';
+import ResourcePageViewer from '../components/ResourcePageViewer';
+import { LESSON_RESOURCE_PAGES } from '../data/lessonResourcePages';
 import LoginModal from '../components/LoginModal';
 import SecureYoutubePlayer from '../components/SecureYoutubePlayer';
 import PromptGenerator from '../components/PromptGenerator';
@@ -2094,6 +2096,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
   const [viewingSyllabus, setViewingSyllabus] = useState(true);
   const [showTrackSelectionModal, setShowTrackSelectionModal] = useState(false);
   const [expandedAssignments, setExpandedAssignments] = useState<Record<number, boolean>>({});
+  const [resourceViewer, setResourceViewer] = useState<{ ids: string[]; index: number } | null>(null);
 
   const isCourseAdvanced = course.tier === 'advanced' || course.tier === 'masterclass' || course.level === 'Advanced' || course.level === 'Masterclass';
   const isRevoked = !isAdmin && isCourseAccessRevoked(userProfile, course);
@@ -3465,14 +3468,55 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                                   )}
                                 </div>
  
-                                {vid.resources && (
-                                  <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
-                                    <span className="text-xs font-black text-teal-900 block uppercase">📎 Attached Resource Download Links</span>
-                                    <p className="text-teal-950 font-mono text-[11px] md:text-xs mt-1.5 leading-relaxed font-bold whitespace-pre-wrap">
-                                      {renderClickableLinks(vid.resources)}
-                                    </p>
-                                  </div>
-                                )}
+                                {(() => {
+                                  if (!vid.resources) return null;
+                                  const parts = vid.resources.split(/[\n,]+/).map((s: string) => s.trim()).filter(Boolean);
+                                  const pageIds: string[] = [];
+                                  const rest: string[] = [];
+                                  parts.forEach((part: string) => {
+                                    const m = part.match(/^ciya-page:([a-z0-9-]+)$/i);
+                                    if (m && LESSON_RESOURCE_PAGES[m[1]]) pageIds.push(m[1]);
+                                    else rest.push(part);
+                                  });
+                                  return (
+                                    <>
+                                      {pageIds.length > 0 && (
+                                        <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
+                                          <span className="text-xs font-black text-teal-900 block uppercase">📚 CIYA Lesson Resources</span>
+                                          <div className="mt-2.5 space-y-2">
+                                            {pageIds.map((pid: string, pi: number) => {
+                                              const rp = LESSON_RESOURCE_PAGES[pid];
+                                              if (!rp) return null;
+                                              return (
+                                                <button
+                                                  key={pid}
+                                                  type="button"
+                                                  onClick={(e) => { e.stopPropagation(); setResourceViewer({ ids: pageIds, index: pi }); }}
+                                                  className="w-full flex items-center gap-3 p-3 rounded-xl bg-white hover:bg-teal-100/70 border border-teal-200 text-left transition-all cursor-pointer shadow-sm"
+                                                >
+                                                  <span className="w-9 h-9 shrink-0 rounded-lg bg-teal-900 grid place-items-center text-base">📄</span>
+                                                  <span className="flex-1 min-w-0">
+                                                    <span className="block text-[13px] font-black text-teal-950 truncate">{rp.title}</span>
+                                                    <span className="block text-[10px] font-bold text-teal-700 uppercase tracking-wide truncate">{rp.lessonLabel} · Full CIYA guide</span>
+                                                  </span>
+                                                  <span className="text-teal-700 font-black shrink-0">›</span>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      )}
+                                      {rest.length > 0 && (
+                                        <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
+                                          <span className="text-xs font-black text-teal-900 block uppercase">📎 Attached Resource Download Links</span>
+                                          <p className="text-teal-950 font-mono text-[11px] md:text-xs mt-1.5 leading-relaxed font-bold whitespace-pre-wrap">
+                                            {renderClickableLinks(rest.join(', '))}
+                                          </p>
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
 
                                 {/* Comprehension check action bar */}
                                 {vid.checkType && vid.checkType !== 'none' && vid.check && (
@@ -3885,6 +3929,13 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
             </button>
           </motion.div>
         </div>
+      )}
+      {resourceViewer && (
+        <ResourcePageViewer
+          pages={resourceViewer.ids.map((id: string) => LESSON_RESOURCE_PAGES[id]).filter(Boolean)}
+          initialIndex={resourceViewer.index}
+          onClose={() => setResourceViewer(null)}
+        />
       )}
     </div>
   );
