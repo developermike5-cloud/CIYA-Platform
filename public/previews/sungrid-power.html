@@ -295,7 +295,7 @@ details p{padding-bottom:20px;color:var(--muted);max-width:60ch}
   <div class="hero-copy">
     <h1>Stop paying the petrol man.</h1>
     <p class="lede">Solar and inverter systems for Nigerian homes, shops and clinics. Installed in 3 to 5 days, with a 5-year warranty and payment plans over 6 months. Move the dial and see what your generator really costs.</p>
-    <div class="cta-row"><a class="btn btn-sun" href="#quote">Book a free site visit</a><button class="btn btn-line" id="heroAsk" type="button">Ask the engineer</button></div>
+    <div class="cta-row"><a class="btn btn-sun" href="#quote">Book a free site visit</a></div>
     <ul class="proof"><li><b>1,400+</b> systems installed</li><li><b>Lagos</b>, Abuja, Port Harcourt</li><li><b>COREN</b>-registered engineers</li></ul>
   </div>
   <div class="meter" id="meter">
@@ -401,13 +401,6 @@ details p{padding-bottom:20px;color:var(--muted);max-width:60ch}
   <div class="legal"><span>© 2026 SunGrid Power Ltd.</span><span>Sample project built at Create It Yourself Academy.</span></div>
 </div></footer>
 
-<button class="dock" id="dock" aria-expanded="false" aria-controls="agent"><span class="dock-av" id="dockAv"></span><span class="t">Ask the engineer</span></button>
-<section class="agent" id="agent" role="dialog" aria-label="Engineer Tunde, AI engineer" aria-hidden="true">
-  <div class="ag-h"><span class="ag-av" id="agAv"></span><div><b>Engr. Tunde</b><small>AI engineer · <span class="mode" id="mode">Demo replies</span></small></div><button class="icon-btn" id="agX" aria-label="Close the engineer">✕</button></div>
-  <div class="ag-body" id="msgs" aria-live="polite"></div>
-  <div class="ag-f"><form class="ag-in" id="agForm"><label for="agIn" style="position:absolute;left:-9999px">Message Engineer Tunde</label><input class="inp" id="agIn" autocomplete="off" placeholder="Describe your place and your fuel bill"><button class="send" id="agSend" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
-    <p class="ag-note"><span id="agNote">AI can make mistakes. A site visit confirms the final price.</span><a id="agWa" href="#" target="_blank" rel="noopener">Talk to a person</a></p></div>
-</section>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -514,15 +507,11 @@ document.addEventListener('click',e=>{
   if(c('#getQuote')||c('#useQuote')){prefill();return}
   if((el=c('[data-pick]'))){const p=PK[+el.dataset.pick];$('#note').value=`I am interested in the ${p.n} package (${p.kva} kVA, ${p.kwh} kWh, ${p.pan} panels), ${fmt(price(p.kva,p.kwh,p.pan))}.`;$('#quote').scrollIntoView({behavior:reduce?'auto':'smooth'});toast('Package added to your quote request');return}
   if((el=c('[data-pay]'))){payMode=el.dataset.pay;$$('[data-pay]').forEach(b=>b.setAttribute('aria-pressed',b===el));buildPk();return}
-  if(c('#dock')||c('#heroAsk')){openAgent();return}
-  if(c('#agX')){closeAgent();return}
-  if((el=c('[data-say]'))){send(el.dataset.say);return}
-  if((el=c('[data-book]'))){closeAgent();prefill();$('#quote').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
-  if((el=c('[data-show]'))){closeAgent();$('#calc').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
+  if((el=c('[data-book]'))){prefill();$('#quote').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
+  if((el=c('[data-show]')){$('#calc').scrollIntoView({behavior:reduce?'auto':'smooth'});return}
 });
 $('#mSpend').addEventListener('input',e=>{C.spend=+e.target.value;calc()});
 $('#hrs').addEventListener('input',e=>{C.hrs=+e.target.value;calc()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAgent()});
 function normPhone(v){let d=String(v).replace(/\D/g,'');if(d.startsWith('234'))d=d.slice(3);if(d.startsWith('0'))d=d.slice(1);return /^[789][01]\d{8}$/.test(d)?d:null}
 function mkToken(){const r=()=>String(Math.floor(Math.random()*10000)).padStart(4,'0');return 'SG-'+r()+'-'+r()+'-'+r()}
 function showBooked(name,ph,city,tok){
@@ -535,139 +524,13 @@ $('#qf').addEventListener('submit',e=>{
   showBooked(name,ph,city,mkToken());
 });
 
-/* =====================================================
-   ENGR. TUNDE: one agent, two brains (live Claude with tools, or a local demo brain)
-   ===================================================== */
-const AG={open:false,turns:[],busy:false,live:false,pending:null,ctl:null,booked:false};
-let SMP;
-async function getSample(){if(SMP!==undefined)return SMP;try{if(!window.claude||!window.claude.use){SMP=null;return null}SMP=(await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),3000))]))||null}catch(e){SMP=null}return SMP}
-function setMode(live){AG.live=live;const m=$('#mode');m.textContent=live?'Live AI':'Demo replies';m.classList.toggle('live',live);$('#agNote').textContent=live?'Powered by Claude. A site visit confirms the final price.':'Demo replies. Open this page in Claude for live AI.'}
-const AV='<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="#1B2812"/><g stroke="#1B2812" stroke-width="2" stroke-linecap="round"><path d="M13 2v3M13 21v3M2 13h3M21 13h3M5.2 5.2l2.100 2.100M18.700 18.700l2.100 2.100M5.200 20.800l2.100-2.100M18.700 7.300l2.100-2.100"/></g></svg>';
-const CITIES=['Lagos','Abuja','Port Harcourt','Ibadan','Enugu','Kano','Benin','Kaduna','Warri','Abeokuta','Owerri','Aba','Jos','Ilorin'];
-function applySize(a){
-  const m={flat:'flat',duplex:'duplex',house:'duplex',shop:'shop',office:'office',clinic:'work',school:'work',church:'work'};
-  if(a.property&&m[String(a.property).toLowerCase()])C.prop=m[String(a.property).toLowerCase()];
-  if(a.air_conditioners!=null&&!isNaN(+a.air_conditioners))C.ac=Math.max(0,Math.min(6,Math.round(+a.air_conditioners)));
-  if(Array.isArray(a.appliances)){const mm={fridge:'fridge',freezer:'fridge',pump:'pump',water_pump:'pump',washing_machine:'wash',microwave_iron:'micro',microwave:'micro',iron:'micro'};const set={};a.appliances.forEach(x=>{const k=mm[String(x).toLowerCase()];if(k)set[k]=true});C.tog=set;$$('#tg button').forEach(b=>b.setAttribute('aria-pressed',!!set[b.dataset.tog]))}
-  if(a.hours_without_grid!=null&&!isNaN(+a.hours_without_grid))C.hrs=Math.max(2,Math.min(20,Math.round(+a.hours_without_grid)));
-  if(a.monthly_fuel_spend_naira!=null&&!isNaN(+a.monthly_fuel_spend_naira))C.spend=Math.max(20000,Math.min(1000000,Math.round(+a.monthly_fuel_spend_naira/10000)*10000));
-  $('#hrs').value=C.hrs;$('#mSpend').value=C.spend;calc();
-  const s=R.s;return {inverter_kva:s.kva,battery_kwh:s.kwh,panels:s.pan,system_price_naira:s.cost,monthly_fuel_spend_naira:C.spend,monthly_cost_with_solar_naira:R.withSolar,monthly_saving_naira:R.net,payback_months:R.pb||'over 60',net_saving_5_years_naira:Math.round(R.net5)};
-}
-function qcardHTML(){const s=R.s;return `<div class="qcard"><div class="r"><span class="k">System price</span>${lcd(comma(s.cost),9,'sm')}</div><div class="r"><span class="k">Saving each month</span>${lcd(comma(R.net),9,'sm')}</div><div class="r"><span class="k">Pays back in (months)</span>${lcd(R.pb||'-',3,'sm')}</div><div class="specs3"><span>${s.kva} kVA</span><span>${s.kwh} kWh</span><span>${s.pan} panels</span></div><div class="acts"><button data-show="1">See the chart</button><button data-book="1">Book a site visit</button></div></div>`}
-function tokenCardHTML(name,city,tok){return `<div class="qcard"><div class="k">Site-visit token for ${esc(name)}, ${esc(city)}</div><div style="font:800 1.25rem var(--display);letter-spacing:.06em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere">${tok}</div><div class="specs3"><span>An engineer will call within 24 hours</span></div></div>`}
-function bookNow(name,phone,city){const ph=normPhone(phone);if(!ph)throw new Error('That phone number is not a valid Nigerian number.');if(!name||name.trim().length<2)throw new Error('Name is missing.');const tok=mkToken();const cityOk=CITIES.find(c=>c.toLowerCase()===String(city||'').toLowerCase())||'Another city';$('#f-name').value=name.trim();$('#f-phone').value=ph;$('#f-city').value=['Lagos','Abuja','Port Harcourt','Ibadan','Enugu','Kano'].includes(cityOk)?cityOk:'Another city';prefill();showBooked(name.trim(),ph,city||cityOk,tok);AG.booked=true;return tok}
-
-/* local brain */
-const NUMW={one:1,two:2,three:3,four:4,five:5,six:6,a:1,an:1};
-function parseSpend(t){
-  let best=null;for(const m of t.matchAll(/(₦|ngn|\bn)?\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k|m|million|thousand)?/gi)){
-    let v=parseFloat(m[2].replace(/,/g,''));const u=(m[3]||'').toLowerCase();if(u==='k'||u==='thousand')v*=1e3;else if(u==='m'||u==='million')v*=1e6;
-    const after=t.slice(m.index+m[0].length,m.index+m[0].length+14).toLowerCase();
-    if(/^\s?(hour|hrs?|ac\b|acs|air|kva|kw|panel|room|bed|month|year|day|week|people|staff)/.test(after)&&!m[1]&&!u)continue;
-    if(!(m[1]||u||v>=10000))continue;if(v<5000)continue;
-    const ctx=t.slice(Math.max(0,m.index-40),m.index+m[0].length+40).toLowerCase();
-    if(/day|daily/.test(ctx)&&!/month/.test(ctx))v*=30;else if(/week/.test(ctx))v*=4;
-    best=v}
-  return best}
-function parseBrief(t){
-  const l=t.toLowerCase(),o={};
-  if(/\b(flat|apartment|bq|self.?contain|mini flat)\b/.test(l))o.property='flat';
-  else if(/\b(clinic|hospital|school|church|mosque|factory|workshop|hotel|estate|college)\b/.test(l))o.property='clinic';
-  else if(/\b(office|bank|studio|firm|agency)\b/.test(l))o.property='office';
-  else if(/\b(shop|store|salon|pharmacy|restaurant|bakery|supermarket|plaza|boutique|stall|kiosk|barbing)\b/.test(l))o.property='shop';
-  else if(/\b(duplex|house|bungalow|home|villa|mansion|apartment block)\b/.test(l))o.property='duplex';
-  const ac=l.match(/\b(\d+|one|two|three|four|five|six)\s*(?:x\s*)?(?:acs?|a\/c|air.?con\w*|split units?)\b/);
-  if(ac)o.air_conditioners=NUMW[ac[1]]??+ac[1];else if(/\b(no ac|without ac|no air)\b/.test(l))o.air_conditioners=0;else if(/\b(ac|air.?con\w*)\b/.test(l))o.air_conditioners=1;
-  const ap=[];if(/fridge|freezer|refrigerator/.test(l))ap.push('fridge');if(/pump|borehole/.test(l))ap.push('pump');if(/washing machine|washer/.test(l))ap.push('washing_machine');if(/microwave|\biron\b|kettle|cooker/.test(l))ap.push('microwave_iron');if(ap.length)o.appliances=ap;
-  const hr=l.match(/(\d{1,2})\s*(?:hours?|hrs?)\b/);if(hr&&/light|power|nepa|grid|electric|outage|cut|off|without/.test(l))o.hours_without_grid=+hr[1];
-  const sp=parseSpend(t);if(sp)o.monthly_fuel_spend_naira=sp;
-  return o}
-function parseContact(t){
-  const phone=(t.match(/(?:\+?234|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/)||[])[0]||null;
-  let name=(t.match(/(?:my name is|i am|i'm|this is|name[:\s]+|call me)\s+([A-Za-z'’-]+(?:\s+[A-Za-z'’-]+)?)/i)||[])[1]||null;
-  if(!name){const cleaned=t.replace(phone||'','').replace(new RegExp(CITIES.join('|'),'ig'),'').replace(/[^A-Za-z'’\s-]/g,' ').trim();const w=cleaned.split(/\s+/).filter(x=>/^[A-Z]/.test(x)&&!/^(Lagos|Abuja|Hi|Hello|Yes|Please|Book|My|I)$/.test(x));if(w.length)name=w.slice(0,2).join(' ')}
-  if(name)name=name.replace(/\b(and|in|from|at|phone|number|my)\b.*$/i,'').trim();
-  const city=CITIES.find(c=>new RegExp('\\b'+c+'\\b','i').test(t))||null;
-  return {phone,name,city}}
-function localBrain(text){
-  const t=text.toLowerCase(),out={text:'',html:'',chips:[]};
-  const contact=parseContact(text),brief=parseBrief(text);
-  if(AG.pending==='book'||(/\b(book|visit|call me|schedule|appointment)\b/.test(t)&&contact.phone)){
-    if(contact.phone&&contact.name){try{const tok=bookNow(contact.name,contact.phone,contact.city||'Lagos');AG.pending=null;out.text=`Booked. Your token is ${tok}. An engineer will call you within 24 hours to fix the visit${contact.city?' in '+contact.city:''}.`;out.html=tokenCardHTML(contact.name,contact.city||'Lagos',tok);out.chips=[['What happens at the visit?','What happens at the site visit?']];return out}catch(e){out.text=e.message+' Please send your name, phone number and city.';AG.pending='book';return out}}
-    if(AG.pending==='book'){out.text=contact.phone?'I have your number. What is your name?':'Please send your name, phone number and city in one message, for example: Chidi Okafor 0803 000 0000 Lagos.';return out}}
-  if(/\b(book|site visit|visit|appointment|schedule)\b/.test(t)&&!Object.keys(brief).length){AG.pending='book';out.text='Happy to. Send me your name, phone number and city in one message, and I will book a free site visit.';return out}
-  if(/(cloud|rain|harmattan|weather|sunshine|night)/.test(t)){out.text='Panels still produce on cloudy days, just less, and your battery covers the night and the gaps. In the rainy season most customers see about 60 to 70 percent of their sunny-day output.';return out}
-  if(/(battery|lithium|how long.*last|lifespan|life span)/.test(t)){out.text='We use lithium iron phosphate batteries rated for about 6,000 cycles, roughly 10 years of daily use. The inverter has a 5-year warranty and the panels have a 25-year performance warranty.';return out}
-  if(/(warrant|guarantee|after.?sales|maintenance|service)/.test(t)){out.text='Every system has a 5-year warranty on the inverter and installation, and 25 years on panel output. We check in after 30 days and clean the panels on request.';return out}
-  if(/(instal+ment|payment plan|pay small small|pay in|financ|deposit|spread)/.test(t)){out.text='Yes. Pay 60% as a deposit and the rest over 6 months, interest free. On a Home package that is about ₦640,000 down and ₦136,000 a month.';out.chips=[['Size a system for me','Size a system for my home']];return out}
-  if(/(nepa|disco|grid|keep.*generator|ikeja electric|eko disco)/.test(t)){out.text='You can stay connected to the grid and keep the generator as a backup. The inverter uses solar first, then the battery, then the grid, so the generator becomes an emergency option only.';return out}
-  if(/(how long|install.*time|days to install|how fast)/.test(t)){out.text='Installation takes 3 to 5 days after your deposit. The site visit is within 48 hours of your request, and we switch on and train you on day 6.';return out}
-  if(/(roof|space|area|how many panels|square)/.test(t)&&!Object.keys(brief).length){out.text='Each 550 W panel needs about 2.6 square metres. A 6-panel Home system needs roughly 16 square metres of clear roof. The engineer checks shading and strength at the site visit.';return out}
-  if(/^(hi|hello|hey|good (morning|afternoon|evening)|how far)\b/.test(t)){out.text='Hello, I am Engineer Tunde. Tell me about your place and what you spend on fuel each month, and I will size a system on the meter.';out.chips=[['3-bedroom duplex, 2 ACs, ₦200k fuel','I have a 3-bedroom duplex in Lekki with 2 ACs and I spend ₦200k a month on petrol'],['Pharmacy in Abuja','I run a pharmacy in Abuja with a fridge and 1 AC, I spend 150k monthly on diesel']];return out}
-  if(/\bthank/.test(t)){out.text='You are welcome. Book a free site visit whenever you are ready.';out.chips=[['Book a site visit','Book a site visit']];return out}
-  /* sizing */
-  const merged={...brief};
-  if(!merged.property&&!merged.air_conditioners&&!merged.monthly_fuel_spend_naira&&!merged.appliances){
-    if(/(price|cost|how much|quote|size|system|recommend|solar|inverter)/.test(t)){out.text='I can size it for you. Tell me the type of place (flat, duplex, shop, office or clinic), how many air conditioners must run, and roughly what you spend on petrol or diesel each month.';out.chips=[['Duplex, 2 ACs, ₦180k fuel','Duplex with 2 ACs, I spend ₦180k a month on fuel'],['Shop, 1 AC, ₦120k fuel','Shop with a freezer and 1 AC, I spend ₦120k monthly on petrol']];return out}
-    out.text='I am not sure I followed. Tell me the type of place, how many ACs, and your monthly fuel spend, and I will size a system. You can also ask about warranty, batteries or payment plans.';return out}
-  const res=applySize(merged);AG.sized=true;
-  const gaps=[];if(!brief.property)gaps.push('the type of place');if(brief.monthly_fuel_spend_naira==null)gaps.push('your monthly fuel spend');
-  out.text=`I loaded it on the meter. For ${PROPS.find(p=>p.k===C.prop).n.toLowerCase()} with ${C.ac} AC${C.ac===1?'':'s'}, I would use a ${res.inverter_kva} kVA inverter, ${res.battery_kwh} kWh battery and ${res.panels} panels for about ${fmt(res.system_price_naira)}. At ${fmt(C.spend)} a month in fuel, it pays for itself in ${res.payback_months} months.${gaps.length?` I guessed ${gaps.join(' and ')}, so correct me if that is off.`:''}`;
-  out.html=qcardHTML();out.chips=[['Book a site visit','Book a site visit'],['What about 3 ACs?','What if I run 3 ACs?'],['Can I pay in instalments?','Can I pay in instalments?']];
-  return out;
-}
-function addMsg(who,o={}){const m=document.createElement('div');m.className='m '+(who==='u'?'u':'b');m.innerHTML=(o.text!==undefined?`<div class="bub">${esc(o.text)}</div>`:'')+(o.html||'')+(o.chips&&o.chips.length?`<div class="sug">${o.chips.map(c=>`<button data-say="${esc(c[1])}">${esc(c[0])}</button>`).join('')}</div>`:'');$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m}
-function setBusy(b){AG.busy=b;$('#agSend').disabled=b;$('#agIn').disabled=b}
-function typing(){const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m}
-const RULES=`You are Engineer Tunde, a friendly senior solar engineer at SunGrid Power, a Nigerian solar and inverter company in Lagos, Abuja and Port Harcourt. Rules: reply in plain text, no markdown, at most 70 words, at most one question. To size a system, ALWAYS call size_system with what the customer told you (do not do the maths yourself), then explain the result in plain words using its numbers and naira amounts. If a detail is missing, make a sensible assumption, say so, and ask for the one thing that matters most (usually monthly fuel spend). To book a site visit you need the customer's name, a Nigerian phone number and a city; ask for what is missing, then call book_site_visit and read out the token. Never invent prices, discounts or guarantees. Facts: free site visit within 48 hours; install 3 to 5 days; 5-year warranty on inverter and installation, 25 years on panel output; lithium batteries about 6,000 cycles; pay 60% deposit then 6 monthly instalments, no interest; panels are 550 W each.`;
-async function askLive(bub,st){
-  const sample=await getSample();if(!sample)throw {code:'not_declared'};let sized=false,booked=null;
-  const tools=[
-   {name:'size_system',description:'Size a solar and inverter system and load it on the page meter. Pass only what the customer said; omitted fields keep the current values. Returns inverter kVA, battery kWh, panel count, system price in naira, monthly fuel saving, payback in months and 5-year net saving.',inputSchema:{type:'object',properties:{property:{type:'string',enum:['flat','duplex','shop','office','clinic']},air_conditioners:{type:'number',description:'number of 1.5 HP air conditioners that must run'},appliances:{type:'array',items:{type:'string',enum:['fridge','pump','washing_machine','microwave_iron']}},hours_without_grid:{type:'number',description:'hours per day without grid power, 2 to 20'},monthly_fuel_spend_naira:{type:'number',description:'monthly spend on petrol or diesel in naira'}}},
-    execute:a=>{st.textContent='Sizing your system on the meter…';const r=applySize(a);sized=true;return r}},
-   {name:'book_site_visit',description:'Book a free site visit. Needs the customer name, a Nigerian phone number and a city. Returns a booking token to read out. Throws if the phone number is invalid.',inputSchema:{type:'object',properties:{name:{type:'string'},phone:{type:'string'},city:{type:'string'}},required:['name','phone','city']},
-    execute:a=>{st.textContent='Booking your visit…';const tok=bookNow(String(a.name||''),String(a.phone||''),String(a.city||''));booked={name:String(a.name),city:String(a.city),tok};return {token:tok,message:'Booked. An engineer will call within 24 hours.'}}}
-  ];
-  AG.ctl=new AbortController();
-  const r=await sample([{role:'user',content:RULES},...AG.turns.slice(-10)],{tools,modelTier:'quick',signal:AG.ctl.signal,onText:({text})=>{st.remove();bub.textContent=text;$('#msgs').scrollTop=$('#msgs').scrollHeight}});
-  return {text:r.text,sized,booked};
-}
-async function send(text){
-  text=text.trim();if(!text||AG.busy)return;$('#agIn').value='';$$('.sug',$('#msgs')).forEach(s=>s.remove());
-  addMsg('u',{text});AG.turns.push({role:'user',content:text});setBusy(true);
-  const live=AG.live&&await getSample();
-  if(live){
-    const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub"></div><div class="status">Thinking…</div>';$('#msgs').appendChild(m);
-    const bub=m.querySelector('.bub'),st=m.querySelector('.status');
-    try{const r=await askLive(bub,st);AG.turns.push({role:'assistant',content:r.text});
-      if(r.sized)m.insertAdjacentHTML('beforeend',qcardHTML());
-      if(r.booked)m.insertAdjacentHTML('beforeend',tokenCardHTML(r.booked.name,r.booked.city,r.booked.tok));
-      m.insertAdjacentHTML('beforeend',`<div class="sug">${r.booked?'':'<button data-say="Book a site visit">Book a site visit</button>'}<button data-say="Can I pay in instalments?">Pay in instalments?</button></div>`);
-      setBusy(false);$('#msgs').scrollTop=$('#msgs').scrollHeight;$('#agIn').focus();return}
-    catch(e){st.remove();
-      if(e&&['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','tools_unavailable'].includes(e.code)){setMode(false);m.remove();AG.turns.pop();await demoReply(text);return}
-      bub.textContent=(e&&e.text)||'';if(!bub.textContent)m.remove();
-      if(e&&e.code==='rate_limited')addMsg('b',{text:'I have hit a usage limit for now. Try again later, or message the team on WhatsApp.'});
-      else if(!(e&&e.code==='cancelled'))addMsg('b',{text:'Something went wrong on my side. Please send that again.',chips:[['Try again',text]]});
-      AG.turns.pop();setBusy(false);return}
-  }
-  await demoReply(text);
-}
-async function demoReply(text){const t=typing();await new Promise(r=>setTimeout(r,reduce?0:650+Math.random()*500));t.remove();const o=localBrain(text);AG.turns.push({role:'assistant',content:o.text});addMsg('b',o);setBusy(false);$('#agIn').focus()}
-function welcome(){$('#msgs').innerHTML='';addMsg('b',{text:'Hello, I am Engineer Tunde. Tell me about your place and what you spend on fuel each month. I will size a system, load it on the meter above, and book your free site visit.',chips:[['3-bedroom duplex, 2 ACs, ₦200k fuel','I have a 3-bedroom duplex in Lekki with 2 ACs and I spend ₦200k a month on petrol'],['Pharmacy in Abuja','I run a pharmacy in Abuja with a fridge and 1 AC, I spend 150k monthly on diesel'],['Can I pay in instalments?','Can I pay in instalments?']]})}
-function openAgent(){AG.open=true;$('#agent').classList.add('open');$('#agent').setAttribute('aria-hidden','false');$('#dock').classList.add('hide');$('#dock').setAttribute('aria-expanded','true');if(!$('#msgs').children.length)welcome();setTimeout(()=>$('#agIn').focus({preventScroll:true}),350)}
-function closeAgent(){if(!AG.open)return;AG.open=false;if(AG.ctl)try{AG.ctl.abort()}catch(e){}$('#agent').classList.remove('open');$('#agent').setAttribute('aria-hidden','true');$('#dock').classList.remove('hide');$('#dock').setAttribute('aria-expanded','false')}
-$('#agForm').addEventListener('submit',e=>{e.preventDefault();send($('#agIn').value)});
 
 /* ---------- boot ---------- */
-$('#dockAv').innerHTML=AV;$('#agAv').innerHTML=AV;$('#agWa').href=wa('Hello SunGrid Power, I would like to speak to an engineer.');
 $('#lA').innerHTML=lcd('8888888',0);$('#lB').innerHTML=lcd('8888888',0);$('#lC').innerHTML=lcd('888',0);
-calc();buildPk();watch();setMode(false);
+calc();buildPk();watch();
 /* project meters count up when seen */
 const pio='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const el=e.target,b=+el.dataset.b,a=+el.dataset.a;tween(v=>el.querySelector('.pb').innerHTML=lcd(comma(v),7,'sm'),0,b,1100);tween(v=>el.querySelector('.pa').innerHTML=lcd(comma(v),7,'sm'),0,a,1100);pio.unobserve(el)}),{threshold:.4}):null;
 if(pio&&!reduce)$$('.pj').forEach(el=>{el.querySelector('.pb').innerHTML=lcd('0',7,'sm');el.querySelector('.pa').innerHTML=lcd('0',7,'sm');pio.observe(el)});
-getSample().then(s=>{if(s)setMode(true)});
 })();
 </script>
 

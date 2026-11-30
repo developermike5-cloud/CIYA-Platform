@@ -341,7 +341,7 @@ fieldset{border:0;padding:0;margin:0}legend{font:700 13px var(--body);margin-bot
   <div class="hero-copy">
     <h1 class="cloth-h">Cloth<br>with a<br>hometown.</h1>
     <p class="lede">Kaftans, shirts, wrap dresses and yardage cut from adire dyed in Abeokuta and Ankara printed for the owambe. Sewn in Lagos. Delivered to all 36 states and the FCT.</p>
-    <div class="cta-row"><a class="btn btn-main" href="#shop">Shop the collection</a><button class="btn btn-line" id="heroAsk" type="button">Ask the stylist</button></div>
+    <div class="cta-row"><a class="btn btn-main" href="#shop">Shop the collection</a></div>
     <ul class="facts"><li>Made to measure in 5 to 7 days</li><li>7-day exchange</li><li>Pay on delivery in Lagos</li></ul>
   </div>
   <div class="stage-wrap">
@@ -420,14 +420,7 @@ fieldset{border:0;padding:0;margin:0}legend{font:700 13px var(--body);margin-bot
   <div class="legal"><span>© 2026 Adire &amp; Co. Mon–Sat, 9am–7pm WAT.</span><span>Sample project built at Create It Yourself Academy.</span></div>
 </div></footer>
 
-<button class="dock" id="dock" aria-expanded="false" aria-controls="agent"><span class="dock-av" id="dockAv"></span><span class="t">Ask the stylist</span></button>
 
-<section class="agent" id="agent" role="dialog" aria-label="Ronke, AI stylist" aria-hidden="true">
-  <div class="ag-h"><span class="ag-av" id="agAv"></span><div><b>Ronke</b><small>AI stylist · <span class="mode" id="mode">Demo replies</span></small></div><button class="icon-btn" id="agX" aria-label="Close the stylist">✕</button></div>
-  <div class="ag-body" id="msgs" aria-live="polite"></div>
-  <div class="ag-f"><form class="ag-in" id="agForm"><label for="agIn" style="position:absolute;left:-9999px">Message Ronke</label><input class="inp" id="agIn" autocomplete="off" placeholder="Tell me the occasion and your budget"><button class="send" id="agSend" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
-    <p class="ag-note"><span id="agNote">AI can make mistakes. Check sizes before you pay.</span><a id="agWa" href="#" target="_blank" rel="noopener">Talk to a person</a></p></div>
-</section>
 
 <div class="veil" id="veil"></div>
 
@@ -586,7 +579,7 @@ function buildStage(){
   $('#stage').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();ST2.i=(ST2.i+1)%ROT.length;const [p,c]=ROT[ST2.i];dye(p,c,(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100)});
   $('#dyes').addEventListener('click',e=>{const b=e.target.closest('.dye');if(!b)return;e.stopPropagation();const r=b.getBoundingClientRect(),s=$('#stage').getBoundingClientRect();dye(ST2.pat,b.dataset.cw,Math.min(100,Math.max(0,(r.left+r.width/2-s.left)/s.width*100)),Math.min(100,Math.max(0,(r.top+r.height/2-s.top)/s.height*100)))});
   let vis=true;if(io){new IntersectionObserver(es=>vis=es[0].isIntersecting).observe($('#stage'))}
-  if(!reduce)setInterval(()=>{if(!vis||document.hidden||$('#agent').classList.contains('open'))return;ST2.i=(ST2.i+1)%ROT.length;const [p,c]=ROT[ST2.i];dye(p,c,20+Math.random()*60,30+Math.random()*50)},6500);
+  if(!reduce)setInterval(()=>{if(!vis||document.hidden)return;ST2.i=(ST2.i+1)%ROT.length;const [p,c]=ROT[ST2.i];dye(p,c,20+Math.random()*60,30+Math.random()*50)},6500);
 }
 
 /* ---------- ribbon, process, grid ---------- */
@@ -611,7 +604,7 @@ function renderGrid(){const l=visible();$('#grid').innerHTML=l.map(cardHTML).joi
 
 /* ---------- layers ---------- */
 const LAYERS={cart:'#drawer',qv:'#qv',ck:'#ck'};let openName=null,lastFocus=null;
-function openL(n){closeL(true);if(n!=='cart'||true)closeAgent(true);openName=n;lastFocus=document.activeElement;$(LAYERS[n]).classList.add('open');$('#veil').classList.add('on');document.body.style.overflow='hidden';const f=$(LAYERS[n]).querySelector('[data-autofocus]')||$(LAYERS[n]).querySelector('button, input');if(f)f.focus({preventScroll:true})}
+function openL(n){closeL(true);openName=n;lastFocus=document.activeElement;$(LAYERS[n]).classList.add('open');$('#veil').classList.add('on');document.body.style.overflow='hidden';const f=$(LAYERS[n]).querySelector('[data-autofocus]')||$(LAYERS[n]).querySelector('button, input');if(f)f.focus({preventScroll:true})}
 function closeL(quiet){if(!openName)return;$(LAYERS[openName]).classList.remove('open');$('#veil').classList.remove('on');document.body.style.overflow='';openName=null;if(!quiet&&lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
 
 /* ---------- cart ---------- */
@@ -676,158 +669,6 @@ function finish(){
   S.cart=[];S.promo=null;save();renderCart();setStep(3);
 }
 
-/* =====================================================
-   THE STYLIST: one agent, two brains.
-   Live: Claude with tools (when the page runs inside Claude).
-   Demo: a rule-based brain that works anywhere, so the site still
-   shows the agent when it is embedded on another page.
-   ===================================================== */
-const AG={open:false,turns:[],busy:false,live:false,pending:null,last:[],crit:{},shown:new Set(),ctl:null};
-let SMP;
-async function getSample(){
-  if(SMP!==undefined)return SMP;
-  try{if(!window.claude||!window.claude.use){SMP=null;return null}
-    SMP=(await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),3000))]))||null}catch(e){SMP=null}
-  return SMP;
-}
-function setMode(live){AG.live=live;const m=$('#mode');m.textContent=live?'Live AI':'Demo replies';m.classList.toggle('live',live);$('#agNote').textContent=live?'Powered by Claude. Check sizes before you pay.':'Demo replies. Open this page in Claude for live AI.'}
-const ronkeAv=()=>`<svg viewBox="0 0 40 40" aria-hidden="true"><defs>${PAT.ankara('av'+(++uid),CW.orange)}</defs><rect width="40" height="40" fill="#141E7A"/><circle cx="20" cy="20" r="11" fill="none" stroke="#F1EDE2" stroke-width="1.4"/><circle cx="20" cy="20" r="5" fill="#FF5B3A"/></svg>`;
-
-/* shared search */
-const OCC=[['owambe',/wedding|aso\s?-?ebi|asoebi|bridesmaid|owambe|engagement|introduction|traditional|naming|burial|party|celebrat|reception|bride|groom/],['church',/church|sunday|thanksgiving|service/],['office',/office|work\b|corporate|meeting|interview|business/],['casual',/casual|everyday|hang ?out|weekend|chill|school run|travel|relax/],['eid',/\beid\b|sallah|salah|friday prayer|jumat|ramadan|mosque/],['graduation',/graduat|convocation|prom\b/],['gift',/gift|present|birthday|anniversary|surprise/],['tailor',/tailor|fabric|material|yard|sew|seamstress/],['date',/\bdate\b|dinner|valentine|romantic/]];
-const OCCL={owambe:'an owambe',church:'church',office:'work',casual:'everyday wear',eid:'Eid',graduation:'graduation',gift:'a gift',tailor:'your tailor',date:'date night'};
-function searchP({occ,aud,pat,max,exclude=[]}){
-  let r=P.filter(p=>!exclude.includes(p.id)).map(p=>{let s=0;
-    if(occ)s+=p.occ.includes(occ)?4:0;
-    if(occ==='tailor')s+=p.cat==='Fabric'?5:-5;
-    if(aud&&aud!=='any'){const A={women:'W',men:'M',kids:'K'}[aud];s+=p.aud===A?(aud==='kids'?9:5):p.aud==='U'?1:-6}
-    else if(p.aud==='K')s-=6;
-    if(pat)s+=p.pat===pat?6:0;
-    if(max)s+=p.price<=max?2:-100;
-    if(!occ&&!aud&&!pat&&p.tag)s+=1;
-    return {p,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s||a.p.price-b.p.price);
-  return r.slice(0,3).map(x=>x.p);
-}
-function parseBudget(t){
-  let best=null;for(const m of t.matchAll(/(₦|ngn|\bn)?\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k|m|million|thousand)?/gi)){
-    let v=parseFloat(m[2].replace(/,/g,''));const u=(m[3]||'').toLowerCase();if(u==='k'||u==='thousand')v*=1e3;else if(u==='m'||u==='million')v*=1e6;
-    const after=t.slice(m.index+m[0].length,m.index+m[0].length+8).toLowerCase();if(/^\s?(yard|pcs|piece|people|kids|child|day|week|state)/.test(after))continue;
-    if((m[1]||u||v>=5000)&&v>=3000)best=v}return best}
-function parseAud(t){t=t.toLowerCase();if(/\b(kid|kids|child|children|son|daughter|boy|girl|toddler|baby|nephew|niece)\b/.test(t))return 'kids';if(/\b(women|woman|lady|ladies|wife|mum|mom|mother|sister|girlfriend|aunty|auntie|her|she|bride|bridesmaids?)\b/.test(t))return 'women';if(/\b(men|man|husband|dad|father|brother|boyfriend|groom|groomsmen|him|his|uncle|oga|he)\b/.test(t))return 'men';return null}
-function parsePat(t){t=t.toLowerCase();if(/eleko/.test(t))return 'eleko';if(/oloba/.test(t))return 'oloba';if(/ibadan/.test(t))return 'ibadandun';if(/ankara|wax print/.test(t))return 'ankara';if(/aso\s?-?oke/.test(t))return 'asooke';if(/akwete/.test(t))return 'akwete';if(/hausa|embroider|babanriga/.test(t))return 'hausa';if(/adire/.test(t))return 'eleko';return null}
-function parseOcc(t){t=t.toLowerCase();for(const [k,re] of OCC)if(re.test(t))return k;return null}
-function parseSize(t){const m=t.toLowerCase().match(/\b(xxl|xl|xs|small|medium|large|extra large|s|m|l)\b/);if(!m)return null;return {small:'S',medium:'M',large:'L','extra large':'XL'}[m[1]]||m[1].toUpperCase()}
-
-/* local brain */
-function localBrain(text){
-  const t=text.toLowerCase().trim(),out={text:'',ids:[],chips:[]};
-  const size=parseSize(t);
-  const ord=/\b(first|1st|top one)\b/.test(t)?0:/\b(second|2nd)\b/.test(t)?1:/\b(third|3rd|last one)\b/.test(t)?2:null;
-  const named=P.find(p=>t.includes(p.name.toLowerCase())||t.includes(p.name.toLowerCase().replace(' kaftan','').replace(' set','').replace(' dress','').replace(' shirt','').replace(' skirt','')));
-  if(AG.pending&&!/\b(deliver|ship)\b/.test(t)){const p=prod(AG.pending),sz=sizesOf(p),pick=sz.find(x=>t.replace(/\s/g,'').includes(x.toLowerCase().replace(/\s/g,'')))||(size&&sz.includes(size)?size:null);
-    if(pick){AG.pending=null;addCart(p.id,pick,1,p.cw,true);out.text=`Done. ${p.name} in ${pick} is in your cart (${fmt(p.price)}). Want to check out, or should I find a gele or bag to go with it?`;out.chips=[['Open my cart','cart'],['Checkout','checkout'],['Match an accessory','Something to go with it']];return out}
-    if(size||/^\s*(xxl|xl|xs|s|m|l|small|medium|large)\s*$/i.test(t)){out.text=`The ${p.name} comes in ${sz.join(', ')}. Which one should I add?`;out.chips=sz.map(s=>[s,s]);return out}}
-  if(/\b(add|buy|take|order|get|i.ll have|i will take|put)\b/.test(t)&&(ord!==null||named||/\b(it|this|that|that one)\b/.test(t))){
-    const p=named||(ord!==null?AG.last[ord]:AG.last[0])||null;
-    if(p){const sz=sizesOf(p);if(sz.length>1&&!size){AG.pending=p.id;out.text=`Good choice. What size should I add? ${sz.join(', ')}.`;out.chips=sz.map(s=>[s,s]);return out}
-      const use=size&&sz.includes(size)?size:sz[0];addCart(p.id,use,1,p.cw,true);out.text=`Added the ${p.name} (${use}) to your cart. Shall I take you to checkout?`;out.chips=[['Open my cart','cart'],['Checkout','checkout']];return out}}
-  if(/\b(checkout|check out|pay now|place (my )?order)\b/.test(t)){if(!S.cart.length){out.text='Your cart is empty. Tell me the occasion and I will pick something.';return out}out.text='Opening checkout now.';out.act='checkout';return out}
-  if(/\b(cart|basket|bag)\b/.test(t)&&/\b(show|open|see|view|what|check)\b/.test(t)){out.text=S.cart.length?`You have ${S.cart.reduce((s,i)=>s+i.q,0)} item(s), ${fmt(totals().sub)} so far. Opening your cart.`:'Your cart is empty for now.';if(S.cart.length)out.act='cart';return out}
-  if(/\b(deliver|delivery|shipping|ship|dispatch|arrive|how long|courier)\b/.test(t)){const st=findState(t);
-    out.text=st?`Delivery to ${st} is ${fmt(rate(st))} and takes ${eta(st)}. Orders of ${fmt(FREE)} or more ship free.`:`Lagos is ${fmt(2500)} and arrives in 1 to 2 days. The far north is ${fmt(4800)} and takes 4 to 6 days. Orders of ${fmt(FREE)} or more ship free. Which state are you in?`;return out}
-  if(/\b(return|exchange|refund|doesn.t fit|wrong size|swap)\b/.test(t)){out.text='You have 7 days from delivery to exchange for another size. The piece must be unwashed and unworn. Message us with your order number and we sort it.';return out}
-  if(/\b(wash|care|fade|bleed|iron|shrink|dry clean)\b/.test(t)){out.text='Wash adire in cold water by hand, inside out, for the first few washes. Dry it in the shade and iron on the reverse. Indigo softens with age, and that is normal.';return out}
-  if(/\b(pay|payment|transfer|card|cash|installment)\b/.test(t)&&!/\b(budget|under|below)\b/.test(t)){out.text='You can pay by card, bank transfer, or cash on delivery if you are in Lagos. Everything is in naira.';return out}
-  if(/\b(size|sizing|measure|measurement|made.to.measure|fit)\b/.test(t)&&!parseOcc(t)){out.text='Pieces come in S to XXL. Between sizes, go up for kaftans and down for fitted shirts. For an exact fit, send your chest, waist and length in inches and we make it to measure in 5 to 7 days.';return out}
-  if(/^(hi|hello|hey|good (morning|afternoon|evening)|how far|sup)\b/.test(t)){out.text='Hello! Tell me the occasion, who it is for and your budget, and I will pick pieces from the collection.';out.chips=[['Owambe outfit for a woman','Outfit for an owambe, for a woman'],['Wedding guest, ₦100k budget','Wedding guest outfit, budget ₦100k'],['Gift for my dad','A gift for my dad']];return out}
-  if(/\bthank/.test(t)){out.text='You are welcome. I am here if you need anything else.';return out}
-  /* recommendation */
-  let c={occ:parseOcc(t),aud:parseAud(t),pat:parsePat(t),max:parseBudget(t)};
-  if(/\b(cheaper|less|lower|smaller budget|reduce)\b/.test(t)&&AG.last.length){c={...AG.crit,max:Math.round(Math.min(...AG.last.map(p=>p.price))*.95)}}
-  else if(/\b(more|another|else|different|other)\b/.test(t)&&AG.crit&&Object.keys(AG.crit).length){c={...AG.crit,exclude:[...AG.shown]}}
-  else if(!c.occ&&!c.aud&&!c.pat&&!c.max){out.text='I can pick pieces for you. Tell me the occasion (wedding, church, work, Eid), who it is for, and a budget if you have one.';out.chips=[['Church on Sunday, for me (woman)','Church outfit for a woman'],['Eid outfit for a man','Eid outfit for a man'],['Outfit for work, under ₦50k','Work outfit under ₦50k']];return out}
-  else if(c.aud&&!c.occ&&AG.crit.occ&&/\b(too|also|and for|what about)\b/.test(t)){c.occ=AG.crit.occ}
-  let r=searchP(c);let near=false;
-  if(!r.length&&c.max){near=true;r=searchP({...c,max:null}).sort((a,b)=>a.price-b.price).slice(0,2)}
-  if(!r.length){out.text='I could not find a close match. Try a different occasion, or tell me who it is for.';return out}
-  AG.crit=c;AG.last=r;r.forEach(p=>AG.shown.add(p.id));out.ids=r.map(p=>p.id);
-  const lead=c.occ?{owambe:'For an owambe you want colour and structure.',church:'For church, keep it graceful and easy to sit in.',office:'For work, clean lines matter most.',casual:'For everyday wear, go light and breathable.',eid:'For Eid, go long and flowing.',graduation:'For graduation, wear something that photographs well.',gift:'For a gift, pick something with a story.',tailor:'If you have a good tailor, buy the cloth.',date:'For date night, keep it simple and sharp.'}[c.occ]:'Here is what I would pick.';
-  out.text=`${near?`Nothing is under ${fmt(c.max)}, so these are the closest. `:''}${lead} I would start with the ${r[0].name}: ${r[0].why}.${r[1]?` The ${r[1].name} is a strong second.`:''}${c.max&&!near?` Everything here is under ${fmt(c.max)}.`:''} Tell me a size and I will add one to your cart.`;
-  out.chips=[['Cheaper options','Show me cheaper options'],['Something different','Show me something different']];
-  return out;
-}
-
-/* chat rendering */
-function recHTML(p){return `<div class="rec"><div class="th">${art(p)}</div><div><b>${p.name}</b><small>${p.cat} · ${PN[p.pat]}</small><div class="row"><span class="pr">${fmt(p.price)}</span><button data-view="${p.id}">View</button><button class="a" data-qadd="${p.id}">${sizesOf(p).length===5?'Add '+defSize(p):'Add'}</button></div></div></div>`}
-function addMsg(who,o={}){
-  const m=document.createElement('div');m.className='m '+(who==='u'?'u':'b');
-  m.innerHTML=(o.text!==undefined?`<div class="bub">${esc(o.text)}</div>`:'')+(o.ids&&o.ids.length?o.ids.map(i=>recHTML(prod(i))).join(''):'')+(o.chips&&o.chips.length?`<div class="sug">${o.chips.map(c=>`<button data-say="${esc(c[1])}">${esc(c[0])}</button>`).join('')}</div>`:'');
-  $('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m;
-}
-function setBusy(b){AG.busy=b;$('#agSend').disabled=b;$('#agIn').disabled=b}
-function typing(){const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;return m}
-
-const RULES=`You are Ronke, a warm, brisk personal stylist for Adire & Co., a Nigerian fashion store selling adire, Ankara, Aso Oke and Hausa pieces. Rules: reply in plain text with no markdown, at most 70 words, one question at most. Always call find_pieces before recommending anything, and recommend only pieces it returns, using their real names and naira prices. Never invent products, discounts or delivery promises. If the shopper agrees to a piece and gives a size (or the piece has one size), call add_to_cart, then say it is in their cart. Shop facts: delivery Lagos ₦2,500 (1-2 days), other states ₦3,500 to ₦4,800 (2-6 days), free over ₦75,000; 7-day exchange for unworn pieces; made-to-measure takes 5-7 days; pay by card, bank transfer, or cash on delivery in Lagos. Sizes: S, M, L, XL, XXL for most pieces; kids 2-3 to 8-9 yrs.`;
-
-async function askLive(text,bub,statusEl){
-  const sample=await getSample();if(!sample)throw {code:'not_declared'};
-  let ids=[],added=null;
-  const tools=[
-   {name:'find_pieces',description:'Search the Adire & Co. collection. Returns up to 3 matching pieces with id, name, price in naira, category, fabric and sizes. Call this before recommending.',inputSchema:{type:'object',properties:{occasion:{type:'string',description:'one of owambe, church, office, casual, eid, graduation, gift, tailor, date'},audience:{type:'string',enum:['women','men','kids','any']},max_price:{type:'number',description:'budget cap in naira'},pattern:{type:'string',description:'eleko, oloba, ibadandun, ankara, asooke, akwete or hausa'}}},
-    execute:i=>{statusEl.textContent='Looking through the collection…';const r=searchP({occ:i.occasion||null,aud:i.audience||null,pat:i.pattern||null,max:Number(i.max_price)||null});ids=r.map(p=>p.id);return r.map(p=>({id:p.id,name:p.name,price_naira:p.price,category:p.cat,fabric:PN[p.pat],sizes:sizesOf(p).join(', '),why:p.why}))}},
-   {name:'add_to_cart',description:'Add one piece to the shopper cart. Use only after the shopper agreed to the piece and picked a size. Returns the cart count and subtotal in naira.',inputSchema:{type:'object',properties:{id:{type:'number'},size:{type:'string'}},required:['id','size']},
-    execute:i=>{const p=prod(i.id);if(!p)throw new Error('Unknown piece id');const sz=sizesOf(p);const s=sz.includes(String(i.size))?String(i.size):defSize(p);statusEl.textContent='Adding to your cart…';addCart(p.id,s,1,p.cw,true);added=p.id;return {added:p.name,size:s,items_in_cart:S.cart.reduce((a,x)=>a+x.q,0),subtotal_naira:totals().sub}}}
-  ];
-  AG.ctl=new AbortController();
-  const msgs=[{role:'user',content:RULES},...AG.turns.slice(-8)];
-  const r=await sample(msgs,{tools,modelTier:'quick',signal:AG.ctl.signal,onText:({text})=>{statusEl.remove();bub.textContent=text;$('#msgs').scrollTop=$('#msgs').scrollHeight}});
-  return {text:r.text,ids,added};
-}
-
-async function send(text){
-  text=text.trim();if(!text||AG.busy)return;
-  $('#agIn').value='';$$('.sug',$('#msgs')).forEach(s=>s.remove());
-  addMsg('u',{text});AG.turns.push({role:'user',content:text});setBusy(true);
-  const live=AG.live&&await getSample();
-  if(live){
-    const m=document.createElement('div');m.className='m b';m.innerHTML='<div class="bub"></div><div class="status">Thinking…</div>';$('#msgs').appendChild(m);$('#msgs').scrollTop=$('#msgs').scrollHeight;
-    const bub=m.querySelector('.bub'),st=m.querySelector('.status');
-    try{
-      const r=await askLive(text,bub,st);
-      AG.turns.push({role:'assistant',content:r.text});
-      if(r.ids.length){r.ids.forEach(i=>AG.shown.add(i));AG.last=r.ids.map(prod);m.insertAdjacentHTML('beforeend',r.ids.map(i=>recHTML(prod(i))).join(''))}
-      if(r.added)m.insertAdjacentHTML('beforeend',`<div class="sug"><button data-say="Open my cart">Open my cart</button><button data-say="Checkout">Checkout</button></div>`);
-      else m.insertAdjacentHTML('beforeend',`<div class="sug"><button data-say="Show me cheaper options">Cheaper options</button><button data-say="Show me something different">Something different</button></div>`);
-      setBusy(false);$('#msgs').scrollTop=$('#msgs').scrollHeight;$('#agIn').focus();return;
-    }catch(e){
-      st.remove();
-      if(e&&['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','tools_unavailable'].includes(e.code)){setMode(false);m.remove();AG.turns.pop();await demoReply(text);return}
-      bub.textContent=(e&&e.text)||'';if(!bub.textContent)m.remove();
-      if(e&&e.code==='rate_limited'){addMsg('b',{text:'I have hit a usage limit for now. Try again in a little while, or message the team on WhatsApp.'})}
-      else if(!(e&&e.code==='cancelled')){addMsg('b',{text:'Something went wrong on my side. Please send that again.',chips:[['Try again',text]]})}
-      AG.turns.pop();setBusy(false);return;
-    }
-  }
-  await demoReply(text);
-}
-async function demoReply(text){
-  const t=typing();await new Promise(r=>setTimeout(r,reduce?0:650+Math.random()*500));t.remove();
-  const o=localBrain(text);AG.turns.push({role:'assistant',content:o.text});
-  addMsg('b',{text:o.text,ids:o.ids,chips:(o.chips||[]).map(c=>c[1]==='cart'||c[1]==='checkout'?[c[0],c[1]==='cart'?'Open my cart':'Checkout']:c)});
-  if(o.act==='checkout')setTimeout(()=>{closeAgent(true);openCheckout()},700);
-  if(o.act==='cart')setTimeout(()=>{closeAgent(true);openL('cart')},700);
-  setBusy(false);$('#agIn').focus();
-}
-function welcome(){
-  $('#msgs').innerHTML='';
-  addMsg('b',{text:'Hi, I am Ronke. Tell me the occasion, who it is for and your budget, and I will pick pieces for you and add them to your cart.',chips:[['Outfit for an owambe','I need an outfit for an owambe, for a woman'],['Wedding guest, ₦100k budget','Wedding guest outfit, budget ₦100k'],['A gift for my dad','A gift for my dad'],['Delivery to Abuja?','How long is delivery to Abuja?']]});
-}
-function openAgent(){
-  if(openName)closeL(true);AG.open=true;$('#agent').classList.add('open');$('#agent').setAttribute('aria-hidden','false');$('#dock').classList.add('hide');$('#dock').setAttribute('aria-expanded','true');
-  if(!$('#msgs').children.length)welcome();setTimeout(()=>$('#agIn').focus({preventScroll:true}),350);
-}
-function closeAgent(quiet){if(!AG.open)return;AG.open=false;if(AG.ctl)try{AG.ctl.abort()}catch(e){}$('#agent').classList.remove('open');$('#agent').setAttribute('aria-hidden','true');$('#dock').classList.remove('hide');$('#dock').setAttribute('aria-expanded','false')}
-
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target,c=s=>t.closest(s);let el;
@@ -836,11 +677,7 @@ document.addEventListener('click',e=>{
   if((el=c('[data-qv]'))){openQV(+el.dataset.qv);return}
   if((el=c('[data-add]'))){const p=prod(el.dataset.add),sz=sizesOf(p);if(sz.length>1)openQV(p.id);else addCart(p.id,sz[0],1);return}
   if(c('#cartBtn')){openL('cart');return}
-  if(c('#dock')||c('#heroAsk')){openAgent();return}
-  if(c('#agX')){closeAgent();return}
-  if((el=c('[data-say]'))){const v=el.dataset.say;if(v==='Open my cart'&&S.cart.length){closeAgent(true);openL('cart');return}if(v==='Checkout'&&S.cart.length){closeAgent(true);openCheckout();return}send(v);return}
-  if((el=c('[data-view]'))){closeAgent(true);openQV(+el.dataset.view);return}
-  if((el=c('[data-qadd]'))){const p=prod(el.dataset.qadd);addCart(p.id,defSize(p),1,p.cw);addMsg('b',{text:`Added the ${p.name} (${defSize(p)}) to your cart. Want a different size, or shall we check out?`,chips:[['Open my cart','Open my cart'],['Checkout','Checkout']]});return}
+  if((el=c('[data-view]'))){openQV(+el.dataset.view);return}
   if(c('[data-close]')||t.id==='veil'){const g=c('[data-goshop]');closeL();if(g)$('#shop').scrollIntoView({behavior:'smooth'});return}
   if((el=c('[data-inc]'))){changeQty(el.dataset.inc,1);return}
   if((el=c('[data-dec]'))){changeQty(el.dataset.dec,-1);return}
@@ -857,10 +694,9 @@ document.addEventListener('click',e=>{
   if(c('#keepBtn')){closeL();$('#shop').scrollIntoView({behavior:'smooth'});return}
   if(c('#copyAcct')){const ok=()=>toast('Account number copied');try{navigator.clipboard.writeText('0123456789').then(ok,()=>toast('Select the number and copy it'))}catch(er){toast('Select the number and copy it')}return}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeL();closeAgent()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeL()});
 document.addEventListener('change',e=>{if(e.target.name==='pm'){S.pay=e.target.value;renderPay()}if(e.target.id==='f-state'){S.state=e.target.value;renderSummary()}if(e.target.id==='sort'){S.sort=e.target.value;renderGrid()}});
 $('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();renderGrid()});
-$('#agForm').addEventListener('submit',e=>{e.preventDefault();send($('#agIn').value)});
 $('#promoForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#promo').value.trim().toUpperCase(),m=$('#promoMsg');if(!v)return;if(v==='ADIRE10'){S.promo=v;m.textContent='ADIRE10 applied: 10% off your pieces.';m.className='msg ok'}else{S.promo=null;m.textContent='That code is not valid. Try ADIRE10.';m.className='msg bad'}renderCart()});
 $('#f1').addEventListener('submit',e=>{e.preventDefault();const name=$('#f-name').value.trim(),phone=normPhone($('#f-phone').value),addr=$('#f-addr').value.trim(),st=$('#f-state').value;const chk=[['w-name',name.length>1],['w-phone',!!phone],['w-addr',addr.length>5],['w-state',!!st]];chk.forEach(([id,ok])=>$('#'+id).classList.toggle('bad',!ok));const bad=chk.find(c=>!c[1]);if(bad){const f=$('#'+bad[0]).querySelector('input,select');if(f)f.focus();return}S.form={name,phone,addr,email:$('#f-email').value.trim()};S.state=st;setStep(2)});
 $('#news').addEventListener('submit',e=>{e.preventDefault();if(!normPhone($('#nph').value)){toast('Enter a valid Nigerian number');return}$('#nph').value='';toast('You are on the list. Watch your WhatsApp.')});

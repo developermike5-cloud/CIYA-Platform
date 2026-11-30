@@ -7,7 +7,6 @@ const LATEST_COURSE = {
   category: 'AI Website Class',
   level: 'Advanced',
   price: '\u20a65,000',
-  lessons: 7,
   image: 'https://res.cloudinary.com/qgvszym1/image/upload/a-sleek-online-course-flier-banner-wide-16-9-for-ciy-academy-deep-emerald-green_mzstsi.jpg',
   enrollUrl: `/paid-enroll?course=${encodeURIComponent('CLIENT ACQUISITION AUTOMATION COURSE (CAAC)')}`,
 };
@@ -161,7 +160,6 @@ export default function HeroSection({ reduced }: { reduced: boolean }) {
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="px-3 py-1.5 rounded-full bg-teal-950/70 border border-teal-800 text-xs font-bold text-teal-200">{LATEST_COURSE.price}</span>
-                <span className="px-3 py-1.5 rounded-full bg-teal-950/70 border border-teal-800 text-xs font-bold text-teal-200">{LATEST_COURSE.lessons} Video Lessons</span>
               </div>
               <Link
                 to={LATEST_COURSE.enrollUrl}

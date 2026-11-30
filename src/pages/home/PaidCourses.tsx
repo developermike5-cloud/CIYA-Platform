@@ -54,7 +54,6 @@ export default function PaidCourses() {
     return Date.now() - t < 30 * 24 * 60 * 60 * 1000;
   };
 
-  const lessons = (c: Course) => (c.days || []).reduce((sum, d) => sum + (d.videos?.length || 0), 0);
   const duration = (c: Course) => `${(c.days || []).length || 5} days`;
 
   return (
@@ -98,7 +97,6 @@ export default function PaidCourses() {
                 <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] font-semibold text-teal-300">
                   <span>{TRACK_NAME[c.skillPath || ''] || c.category || 'CIYA Course'}</span>
                   <span>{duration(c)}</span>
-                  <span>{lessons(c)} lessons</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 mt-1.5">
                   <span className="text-2xl font-black text-amber-400">{naira(Number(c.price))}</span>
