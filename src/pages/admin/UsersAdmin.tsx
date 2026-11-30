@@ -116,6 +116,14 @@ const badgeExpiryMs = (u: any): number => {
 export default function UsersAdmin() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [allCourses, setAllCourses] = useState<Course[]>([]);
+
+  // Keep the course catalog (and the tier classification built from it)
+  // current when the shared course store hydrates or changes mid-session.
+  useEffect(() => {
+    const pick = () => setAllCourses(coursesStore.getCourses() as Course[]);
+    pick();
+    return coursesStore.subscribe(pick);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -139,6 +147,7 @@ export default function UsersAdmin() {
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [filterCohort, setFilterCohort] = useState('All');
+  const [filterTierCourse, setFilterTierCourse] = useState('');
   // Beginner / Advanced / Masterclass view switch for the Students & Stats section.
   const [tierFilter, setTierFilter] = useState<'beginner' | 'advanced' | 'masterclass'>('beginner');
   const [pendingDeleteUser, setPendingDeleteUser] = useState<{ id: string; name: string } | null>(null);
@@ -1099,16 +1108,26 @@ export default function UsersAdmin() {
   // Beginner registration.
   const courseTierMap = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const c of coursesStore.getCourses() as any[]) {
+    for (const c of allCourses as any[]) {
       const t = String(c.tier || c.level || '').toLowerCase();
       const tier = /masterclass/.test(t) ? 'masterclass' : /advanced/.test(t) ? 'advanced' : 'beginner';
       if (c?.id) map[String(c.id)] = tier;
       if (c?.title) map[String(c.title).trim().toLowerCase()] = tier;
     }
     return map;
-  }, [users]);
+  }, [allCourses]);
 
   const tierOfKey = (key: any) => courseTierMap[String(key ?? '')] || courseTierMap[String(key ?? '').trim().toLowerCase()];
+
+  // All courses of the selected tier, listed under the Advanced / Masterclass
+  // toggle so each course's students can be viewed on their own.
+  const tierCourses = useMemo(() => {
+    if (tierFilter === 'beginner') return [] as any[];
+    return (allCourses as any[]).filter((c: any) => {
+      const t = tierOfKey(c?.id) || tierOfKey(String(c?.title || '').trim().toLowerCase());
+      return t === tierFilter;
+    });
+  }, [allCourses, tierFilter, courseTierMap]);
 
   const tieredUsers = useMemo(() => {
     return users.filter((u: any) => {
@@ -1136,8 +1155,23 @@ export default function UsersAdmin() {
   }, [users, tierFilter, courseTierMap]);
 
   const cohortFilteredUsers = useMemo(() => {
-    // Advanced / Masterclass views show their own students only, with no cohort machinery.
-    if (tierFilter !== 'beginner') return tieredUsers;
+    // Advanced / Masterclass views show their own students only, with no cohort
+    // machinery; an optional per-course selection narrows to one course's roster.
+    if (tierFilter !== 'beginner') {
+      if (!filterTierCourse) return tieredUsers;
+      const sel = tierCourses.find((c: any) => String(c.id) === filterTierCourse);
+      const keys = new Set<string>([String(filterTierCourse).toLowerCase().trim()]);
+      if (sel) {
+        keys.add(String(sel.id).toLowerCase().trim());
+        keys.add(String(sel.title || '').trim().toLowerCase());
+      }
+      return tieredUsers.filter((u: any) => {
+        const regs: string[] = Array.isArray(u.registeredCourses) ? u.registeredCourses : [];
+        const paidReqId = String(u.paidCourseRequestedCourseId || u.paidCourseRequest?.courseId || '');
+        const progressKeys: string[] = (u.progress && typeof u.progress === 'object') ? Object.keys(u.progress) : [];
+        return [...regs, ...progressKeys, paidReqId].some((k) => keys.has(String(k).toLowerCase().trim()));
+      });
+    }
     return tieredUsers.filter(u => {
       const uCohort = u.cohort || '';
       
@@ -1155,7 +1189,7 @@ export default function UsersAdmin() {
       
       return matchesCohort;
     });
-  }, [tieredUsers, filterCohort, tierFilter]);
+  }, [tieredUsers, filterCohort, tierFilter, filterTierCourse, tierCourses]);
 
   const filteredUsers = useMemo(() => {
     let result = cohortFilteredUsers.filter(u => {
@@ -2026,7 +2060,7 @@ Please go to your profile now to see your "CIYA badge" reflected, upload your ph
                 <button
                   key={t}
                   type="button"
-                  onClick={() => { setTierFilter(t); if (t !== 'beginner') setFilterCohort('All'); }}
+                  onClick={() => { setTierFilter(t); setFilterTierCourse(''); if (t !== 'beginner') setFilterCohort('All'); }}
                   className={`px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide transition-all duration-150 border-0 cursor-pointer ${tierFilter === t ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}`}
                 >
                   {label}
@@ -2186,6 +2220,19 @@ Please go to your profile now to see your "CIYA badge" reflected, upload your ph
             />
           )}
 
+          {tierFilter !== 'beginner' && tierCourses.length > 0 && (
+            <CustomDropdown
+              value={filterTierCourse}
+              onChange={(val) => setFilterTierCourse(val)}
+              options={[
+                { label: tierFilter === 'advanced' ? 'All Advanced Courses' : 'All Masterclass Courses', value: '' },
+                ...tierCourses.map((c: any) => ({ label: String(c.title || c.id), value: String(c.id) }))
+              ]}
+              className="min-w-[200px]"
+              theme="light"
+            />
+          )}
+
           <CustomDropdown
             value={filterState}
             onChange={(val) => setFilterState(val)}
@@ -2234,6 +2281,7 @@ Please go to your profile now to see your "CIYA badge" reflected, upload your ph
                 setFilterAgeRange('');
                 setFilterEducationLevel('');
                 setFilterLearningTool('');
+                setFilterTierCourse('');
               }}
               className="text-sm text-indigo-600 hover:text-indigo-800 font-medium ml-2 cursor-pointer border-0 bg-transparent outline-none"
             >
