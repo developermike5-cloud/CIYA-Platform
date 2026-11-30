@@ -767,17 +767,19 @@ export default function UsersAdmin() {
     try {
       await updateDoc(doc(db, 'users', userId), { 
         approvalStatus: 'Approved',
-        isDashboardUnlocked: true
+        isDashboardUnlocked: true,
+        isActivated: true
       });
       if (rtdb) {
         dbSet(dbRef(rtdb, `users/${userId}`), {
           approvalStatus: 'Approved',
           isDashboardUnlocked: true,
+          isActivated: true,
           updatedAt: Date.now()
         }).catch(err => console.warn("RTDB sync failed:", err));
       }
       await triggerSystemSignal('user_signals', userId);
-      setUsers(prev => prev.map(u => u.id === userId ? { ...u, approvalStatus: 'Approved', isDashboardUnlocked: true } : u));
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, approvalStatus: 'Approved', isDashboardUnlocked: true, isActivated: true } : u));
     } catch (error) {
       console.error("Error approving user application:", error);
     } finally {
@@ -1343,7 +1345,7 @@ export default function UsersAdmin() {
                 <button
                   onClick={async () => {
                     const courseId = u.paidCourseRequestedCourseId || u.paidCourseRequest.courseId;
-                    const patch = { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId) };
+                    const patch = { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId), approvalStatus: 'Approved', isDashboardUnlocked: true, isActivated: true };
                     try {
                       await updateDoc(doc(db, 'users', u.id), patch);
       try { fetchUsers('All', true); } catch {}

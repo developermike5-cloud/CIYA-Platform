@@ -34,7 +34,7 @@ export default function PaidRequestsPanel({ tier = 'all' as 'all' | 'advanced' |
     setError(null);
     const courseId = r.paidCourseRequestedCourseId || r.paidCourseRequest?.courseId;
     const patch = status === 'Approved'
-      ? { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId) }
+      ? { 'paidCourseRequest.status': 'Approved', paidCourseRequestStatus: 'Approved', paidCourseRequestApprovedAt: serverTimestamp(), registeredCourses: arrayUnion(courseId), approvalStatus: 'Approved', isDashboardUnlocked: true, isActivated: true }
       : { 'paidCourseRequest.status': 'Rejected', paidCourseRequestStatus: 'Rejected', paidCourseRequestReviewedAt: serverTimestamp() };
     try {
       await updateDoc(doc(db, 'users', r.id), patch);
