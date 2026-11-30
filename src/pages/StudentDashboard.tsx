@@ -10257,7 +10257,7 @@ export default function StudentDashboard() {
               <div className="space-y-0.5">
                 <span className="text-[10px] font-bold text-purple-500 uppercase tracking-widest block">Class Registration Tuition Fee</span>
                 <span className="text-2xl font-black text-purple-950">
-                  ₦{(appSettings?.advancedCourseSettings?.price ?? 50000).toLocaleString()}
+                  ₦{(advancedPaymentCourse?.price ?? appSettings?.advancedCourseSettings?.price ?? 50000).toLocaleString()}
                 </span>
               </div>
               <span className="text-2xl">⚡</span>
@@ -10419,7 +10419,7 @@ export default function StudentDashboard() {
               }}
               whatsappNumber={appSettings?.advancedCourseSettings?.whatsappNumber ?? '+2349042544355'}
               courseTitle={advancedPaymentCourse.title}
-              price={appSettings?.advancedCourseSettings?.price ?? 50000}
+              price={advancedPaymentCourse?.price ?? appSettings?.advancedCourseSettings?.price ?? 50000}
               userEmail={currentUser?.email || ''}
             />
 
