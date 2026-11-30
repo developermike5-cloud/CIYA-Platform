@@ -137,7 +137,7 @@ function Navbar({ onOpenLogin }: { onOpenLogin: () => void }) {
       }`}
     >
       <div className="max-w-[1152px] mx-auto px-6 flex items-center justify-between gap-4 md:h-24 h-[76px]">
-        <a href="#home" aria-label="CIY Academy home" className="hover:opacity-85 transition-opacity">
+        <a href="#home" aria-label="CIY Academy home" className="mt-2 md:mt-2 hover:opacity-85 transition-opacity">
           <BrandingLogo size="sm" />
         </a>
 
