@@ -5400,6 +5400,14 @@ export default function StudentDashboard() {
           profileData = autoApproveIfNeeded(profileData);
           setUserProfile(profileData);
           safeStorage.setItem('ciya_cached_profile', JSON.stringify(profileData));
+          // The first-login routing decision happens behind the loading gate:
+          // a temporary-password profile keeps the spinner up while the
+          // redirect effect sends the student to the password-setup page.
+          if (profileData.passwordChangeRequired === true) {
+            setPasswordGatePending(true);
+          } else {
+            setPasswordGatePending(false);
+          }
           if (!cleanupPerformedRef.current) {
             cleanupPerformedRef.current = true;
             cleanUpOldSubmissionsLocal(activeUid, profileData.progress);
@@ -5427,6 +5435,7 @@ export default function StudentDashboard() {
               });
               setUserProfile(mockProfile);
               safeStorage.setItem('ciya_cached_profile', JSON.stringify(mockProfile));
+              setPasswordGatePending(false);
             } else {
               const newProfile = {
                 fullName: currentUser.displayName || currentUser.email?.split('@')[0] || 'CIYA Scholar',
@@ -5443,6 +5452,7 @@ export default function StudentDashboard() {
               });
               setUserProfile(newProfile);
               safeStorage.setItem('ciya_cached_profile', JSON.stringify(newProfile));
+              setPasswordGatePending(false);
             }
           }
         }
@@ -5458,6 +5468,12 @@ export default function StudentDashboard() {
             profileData = autoApproveIfNeeded(profileData);
             setUserProfile(profileData);
             safeStorage.setItem('ciya_cached_profile', JSON.stringify(profileData));
+            // Same first-login decision on the direct-read fallback path.
+            if (profileData.passwordChangeRequired === true) {
+              setPasswordGatePending(true);
+            } else {
+              setPasswordGatePending(false);
+            }
             if (!cleanupPerformedRef.current) {
               cleanupPerformedRef.current = true;
               cleanUpOldSubmissionsLocal(activeUid, profileData.progress);
@@ -5483,6 +5499,7 @@ export default function StudentDashboard() {
                 await setDoc(doc(db, 'users', activeUid), mockProfile);
                 setUserProfile(mockProfile);
                 safeStorage.setItem('ciya_cached_profile', JSON.stringify(mockProfile));
+                setPasswordGatePending(false);
               } else {
                 const newProfile = {
                   fullName: currentUser.displayName || currentUser.email?.split('@')[0] || 'CIYA Scholar',
@@ -5497,6 +5514,7 @@ export default function StudentDashboard() {
                 await setDoc(doc(db, 'users', activeUid), newProfile);
                 setUserProfile(newProfile);
                 safeStorage.setItem('ciya_cached_profile', JSON.stringify(newProfile));
+                setPasswordGatePending(false);
               }
             }
           }
@@ -5822,6 +5840,31 @@ export default function StudentDashboard() {
     }
     return false;
   });
+
+  // First-login password gate: while a freshly signed-in student's live profile
+  // check is still in flight, hold the dashboard behind the loading spinner so
+  // a temporary-password student never sees the dashboard flash before being
+  // sent to the password-setup page. The gate only waits when there is no clean
+  // cached profile to trust (fresh login, new device, or a flagged cache);
+  // an established student with a clean cached profile renders instantly.
+  const [passwordGatePending, setPasswordGatePending] = useState(() => {
+    try {
+      const cachedProfile = safeStorage.getItem('ciya_cached_profile');
+      if (!cachedProfile) return true;
+      const parsed = JSON.parse(cachedProfile);
+      return parsed?.passwordChangeRequired === true;
+    } catch (e) {
+      return true;
+    }
+  });
+
+  // Safety valve: if the live profile read never lands (e.g. fully offline
+  // start), release the gate rather than trapping the student on the spinner.
+  useEffect(() => {
+    if (!passwordGatePending) return;
+    const t = setTimeout(() => setPasswordGatePending(false), 10000);
+    return () => clearTimeout(t);
+  }, [passwordGatePending]);
   
   const [activeSkillFilter, setActiveSkillFilter] = useState<string>('all');
   const [courseLevelFilter, setCourseLevelFilter] = useState<'beginner' | 'advanced'>(() => {
@@ -6590,6 +6633,7 @@ export default function StudentDashboard() {
         setCurrentUser(null);
         setUserProfile(null);
         setAuthChecking(false);
+        setPasswordGatePending(true);
       }
     });
 
@@ -7217,6 +7261,20 @@ export default function StudentDashboard() {
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-6">
         <div className="flex flex-col items-center justify-center max-w-sm w-full text-center animate-pulse">
           <BrandingLogo size="lg" theme="light" />
+        </div>
+      </div>
+    );
+  }
+
+  // First-login gate: hold the branded spinner until the live profile check
+  // decides whether this student goes straight in or to the password page.
+  if (passwordGatePending) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-6">
+        <div className="flex flex-col items-center justify-center max-w-sm w-full text-center">
+          <div className="w-12 h-12 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mb-6" />
+          <BrandingLogo size="md" theme="light" />
+          <p className="text-slate-600 text-sm font-extrabold tracking-tight mt-4">Verifying your account...</p>
         </div>
       </div>
     );
