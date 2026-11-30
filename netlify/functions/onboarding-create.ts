@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { buildLoginEmailHtml } from "./_loginEmailHtml";
 
 /**
  * Public onboarding registration endpoint (POST JSON).
@@ -195,28 +196,32 @@ async function sendLoginEmail(opts: {
     .trim()
     .replace(/^Zoho-enczapikey\s*/i, "")
     .trim();
-  const templateKey = (opts.paid && process.env.ZEPTO_TEMPLATE_KEY_PAID) || process.env.ZEPTO_TEMPLATE_KEY;
   const fromAddress = process.env.ZEPTO_FROM_ADDRESS;
   const fromName = process.env.ZEPTO_FROM_NAME || "CIY Academy";
-  if (!apiKey || !templateKey || !fromAddress) {
+  if (!apiKey || !fromAddress) {
     return { queued: false, reason: "not-configured" };
   }
-  const res = await fetch("https://api.zeptomail.com/v1.1/email/template", {
+  // The branded login-details email is built in code (_loginEmailHtml.ts) and
+  // sent as raw HTML, so it always overrides whatever template sits in ZeptoMail.
+  const mail = buildLoginEmailHtml({
+    variant: opts.paid ? "paid" : "beginner",
+    fullName: opts.fullName || "",
+    toEmail: opts.toEmail,
+    tempPassword: opts.tempPassword,
+    ciyaCode: opts.ciyaCode,
+    courseTitle: opts.courseTitle,
+    cohort: opts.cohort,
+    appUrl: opts.appUrl,
+  });
+  const res = await fetch("https://api.zeptomail.com/v1.1/email", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Zoho-enczapikey ${apiKey}` },
     body: JSON.stringify({
-      template_key: templateKey,
       from: { address: fromAddress, name: fromName },
       to: [{ email_address: { address: opts.toEmail, name: opts.fullName || "CIYA Student" } }],
-      merge_info: {
-        firstname: opts.fullName || "there",
-        user_email: opts.toEmail,
-        temp_password: opts.tempPassword,
-        ciya_code: opts.ciyaCode,
-        cohort: opts.cohort,
-        app_link: opts.appUrl,
-        course_title: opts.courseTitle || "",
-      },
+      subject: mail.subject,
+      htmlbody: mail.html,
+      textbody: mail.text,
     }),
   });
   if (!res.ok) {

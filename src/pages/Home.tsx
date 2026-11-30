@@ -44,7 +44,13 @@ const useLogin = () => {
         } else {
           const docSnap = await getDoc(doc(db, 'users', auth.currentUser.uid));
           if (docSnap.exists()) {
-            navigate('/dashboard');
+            if (docSnap.data()?.passwordChangeRequired === true) {
+              // Temporary password from the welcome email: the permanent-password
+              // screen comes first. The dashboard stays closed until they set it.
+              navigate('/change-password');
+            } else {
+              navigate('/dashboard');
+            }
           } else {
             // New students no longer sign up with Google: sign out and use the email & password onboarding form.
             await signOut(auth);
@@ -65,7 +71,13 @@ const useLogin = () => {
       } else {
         const docSnap = await getDoc(doc(db, 'users', result.user.uid));
         if (docSnap.exists()) {
-          navigate('/dashboard');
+          if (docSnap.data()?.passwordChangeRequired === true) {
+            // Temporary password from the welcome email: the permanent-password
+            // screen comes first. The dashboard stays closed until they set it.
+            navigate('/change-password');
+          } else {
+            navigate('/dashboard');
+          }
         } else {
           // New students no longer sign up with Google: sign out and use the email & password onboarding form.
           await signOut(auth);
@@ -302,7 +314,13 @@ export default function Home() {
           try {
             const docSnap = await getDoc(doc(db, 'users', user.uid));
             if (docSnap.exists()) {
-              navigate('/dashboard');
+              if (docSnap.data()?.passwordChangeRequired === true) {
+                // Temporary password from the welcome email: the permanent-password
+                // screen comes first. The dashboard stays closed until they set it.
+                navigate('/change-password');
+              } else {
+                navigate('/dashboard');
+              }
             }
           } catch (err) {
             console.warn("Home component user profile lookup failed gracefully:", err);

@@ -7384,6 +7384,18 @@ export default function StudentDashboard() {
     );
   }
 
+  // Hard gate: a student still on the temporary password never sees dashboard
+  // content, not even for a flash. The redirect effect below sends them to the
+  // permanent-password screen; this neutral screen covers the moment before it
+  // lands, so nothing of the dashboard renders first.
+  if (userProfile?.passwordChangeRequired === true) {
+    return (
+      <div className="h-screen h-[100dvh] bg-slate-950 flex items-center justify-center font-sans">
+        <div className="text-teal-300 text-sm font-bold animate-pulse">Preparing your account...</div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen h-[100dvh] bg-slate-50 flex font-sans overflow-hidden">
       {showCongratsPopup && <FallingFlowers />}

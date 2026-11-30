@@ -475,7 +475,13 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
         } else {
           const docSnap = await getDoc(doc(db, 'users', user.uid));
           if (docSnap.exists()) {
-            navigate('/dashboard');
+            if (docSnap.data()?.passwordChangeRequired === true) {
+              // Temporary password from the welcome email: the permanent-password
+              // screen comes first. The dashboard stays closed until they set it.
+              navigate('/change-password');
+            } else {
+              navigate('/dashboard');
+            }
           } else {
             // New students no longer sign up with Google: sign the fresh account out and
             // route them to the email & password onboarding form instead.
