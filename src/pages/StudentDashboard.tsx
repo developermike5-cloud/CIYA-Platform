@@ -9157,19 +9157,19 @@ export default function StudentDashboard() {
                             const allowedCohorts: string[] = Array.isArray(leaderboardConfig?.allowedCohorts) ? leaderboardConfig.allowedCohorts : ['Cohort 4'];
                             const isLeaderboardAllowed = !isCohort1Or2 && allowedCohorts.includes(studentCohort) && !isGuest;
 
+                            if (coursesViewTab === 'courses' && !isLeaderboardAllowed) return null;
+
                             return (
                               <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 shrink-0 self-start sm:self-auto">
-                                <button
-                                  type="button"
-                                  onClick={() => setCoursesViewTab('courses')}
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                                    coursesViewTab === 'courses'
-                                      ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                                      : 'text-slate-500 hover:text-slate-900'
-                                  }`}
-                                >
-                                  🧭 All Courses ({filteredCourses.length})
-                                </button>
+                                {coursesViewTab === 'leaderboard' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCoursesViewTab('courses')}
+                                    className="px-3 py-1.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer bg-white text-slate-900 shadow-xs border border-slate-200/80"
+                                  >
+                                    ← All Courses
+                                  </button>
+                                )}
 
                                 {isLeaderboardAllowed && (
                                   <button
@@ -9211,7 +9211,7 @@ export default function StudentDashboard() {
                               );
 
                               const renderCourseGrid = (list: any[]) => (
-                                <div className="grid grid-cols-2 gap-3 sm:gap-4 md:gap-6">
+                                <div className="grid grid-cols-1 gap-4 md:gap-5">
                                   {list.map(course => {
                                     const isEnrolled = isAdmin || (!isCourseAccessRevoked(userProfile, course) && (!!(userProfile?.progress && userProfile.progress[course.id] && userProfile.progress[course.id].accessStatus !== 'revoked') || isProfileRegisteredForCourse(userProfile, course)));
                                     return (
@@ -9238,8 +9238,59 @@ export default function StudentDashboard() {
 
                               return (
                                 <>
+                                  {/* NEW COURSE ALERT */}
+                                  {(() => {
+                                    const toMs = (v: any): number => {
+                                      if (!v) return 0;
+                                      if (typeof v === 'number') return v;
+                                      if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+                                      if (typeof v.toDate === 'function') return v.toDate().getTime();
+                                      if (typeof v.seconds === 'number') return v.seconds * 1000;
+                                      try { const t = new Date(v).getTime(); return isNaN(t) ? 0 : t; } catch { return 0; }
+                                    };
+                                    const datedCourses = allPlatformCourses.filter((c) => toMs(c.createdAt) > 0);
+                                    const newestCourse = datedCourses.length > 0
+                                      ? datedCourses.reduce((a, b) => (toMs(b.createdAt) > toMs(a.createdAt) ? b : a))
+                                      : (allPlatformCourses[allPlatformCourses.length - 1] || null);
+                                    if (!newestCourse) return null;
+                                    const isEnrolledNew = isAdmin || (!isCourseAccessRevoked(userProfile, newestCourse) && (!!(userProfile?.progress && userProfile.progress[newestCourse.id] && userProfile.progress[newestCourse.id].accessStatus !== 'revoked') || isProfileRegisteredForCourse(userProfile, newestCourse)));
+                                    return (
+                                      <div className="relative overflow-hidden space-y-4 rounded-3xl p-4 md:p-6 bg-gradient-to-br from-teal-600 via-emerald-600 to-cyan-700 border border-teal-500/40 shadow-md">
+                                        <div className="absolute top-0 right-0 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none -mr-10 -mt-10" />
+                                        <div className="relative z-10 flex items-center gap-3 flex-wrap">
+                                          <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2.5">
+                                            <span className="relative flex h-2.5 w-2.5">
+                                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
+                                              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400"></span>
+                                            </span>
+                                            New Course Alert
+                                          </h3>
+                                          <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 px-2.5 py-1 rounded-full shadow-sm">🔥 Just published</span>
+                                        </div>
+                                        <div className="relative z-10">
+                                          <TwoColumnCourseCard
+                                            key={newestCourse.id}
+                                            course={newestCourse}
+                                            userProfile={userProfile}
+                                            isEnrolled={isEnrolledNew}
+                                            lessonStats={courseStats[newestCourse.id] || null}
+                                            onSelect={() => {
+                                              if (isGuest) {
+                                                showCiyaToast("Please Sign In with Google to unlock full access to mini-videos, daily study materials, quizzes, live assignments and certificate tracking!");
+                                                handleLogin();
+                                                return;
+                                              }
+                                              setSplashPreviewCourse(newestCourse);
+                                              setIsCourseCardSplashOpen(true);
+                                            }}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
+
                                   {/* BEGINNERS COURSE SECTION */}
-                                  <div className="space-y-4">
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-emerald-50/70 border border-emerald-200/60">
                                     <div className="flex items-center gap-3 flex-wrap">
                                       <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Beginners Course</h3>
                                       <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full">Free starter tracks</span>
@@ -9257,7 +9308,7 @@ export default function StudentDashboard() {
                                   </div>
 
                                   {/* ADVANCED COURSE SECTION */}
-                                  <div className="space-y-4">
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-indigo-50/70 border border-indigo-200/60">
                                     <div className="flex items-center gap-3 flex-wrap">
                                       <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Advanced Course</h3>
                                       <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-full">Paid professional tracks</span>
@@ -9270,7 +9321,7 @@ export default function StudentDashboard() {
                                   </div>
 
                                   {/* MASTERCLASS SECTION */}
-                                  <div className="space-y-4">
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-amber-50/70 border border-amber-200/60">
                                     <div className="flex items-center gap-3 flex-wrap">
                                       <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Masterclass</h3>
                                       <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full">Premium expert tracks</span>
