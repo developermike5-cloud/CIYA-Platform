@@ -5,6 +5,8 @@ import { Check, ArrowRight, ChevronLeft, Globe, Film, Palette, Zap, Briefcase, T
 import { ALL_COUNTRIES } from '../utils/countries';
 import CustomDropdown from '../components/CustomDropdown';
 import { showCiyaToast } from '../components/CiyaToast';
+import { db } from '../firebase';
+import { doc, getDoc } from 'firebase/firestore';
 
 type Pathway = 'A' | 'B' | 'C' | null;
 
@@ -12,6 +14,25 @@ export default function WaitingOnboarding() {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [pathway, setPathway] = useState<Pathway>(null);
+
+  // Editable WhatsApp number for the waiting-onboarding flow ONLY.
+  // Sourced from settings/app.waitingOnboardingWhatsapp (admin-editable in Settings & Portal Locks).
+  // Every other WhatsApp number in the app stays hardcoded and is unaffected by this.
+  const DEFAULT_WAITING_WHATSAPP = '2349042544355';
+  const [waitingWhatsapp, setWaitingWhatsapp] = useState<string>(DEFAULT_WAITING_WHATSAPP);
+
+  useEffect(() => {
+    let cancelled = false;
+    getDoc(doc(db, 'settings', 'app')).then((snap) => {
+      if (cancelled) return;
+      const raw = snap.exists() ? (snap.data() as any)?.waitingOnboardingWhatsapp : '';
+      if (typeof raw === 'string' && raw.replace(/\D/g, '').length >= 7) {
+        setWaitingWhatsapp(raw.replace(/\D/g, ''));
+      }
+    }).catch(() => { /* offline or blocked: keep the default number */ });
+    return () => { cancelled = true; };
+  }, []);
+
   
   const COUNTRIES = ALL_COUNTRIES;
 
@@ -585,7 +606,7 @@ _Action: Please review my CIY Academy application. Thank you!_`;
 
                 <div className="mb-8">
                   <a 
-                    href={getWhatsAppLink("2349042544355")}
+                    href={getWhatsAppLink(waitingWhatsapp.replace(/\D/g, '') || DEFAULT_WAITING_WHATSAPP)}
                     target="_blank" 
                     rel="noopener noreferrer" 
                     className="flex items-center justify-center gap-3 px-6 py-4.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-2xl text-base md:text-lg transition-all duration-200 hover:-translate-y-0.5 shadow-lg shadow-emerald-600/30 w-full cursor-pointer border-0"

@@ -173,7 +173,7 @@ export default function PortalLocksAdmin() {
   // Track unsaved changes to defer Firestore writes until manual Save Changes button is clicked
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const hasUnsavedChangesRef = React.useRef(false);
-  const dbStateRef = React.useRef<{ lockedSections: LockedSections; courseDaysLocks: Record<string, any>; beginnersSettings: BeginnersSettings; backendUrl: string } | null>(null);
+  const dbStateRef = React.useRef<{ lockedSections: LockedSections; courseDaysLocks: Record<string, any>; beginnersSettings: BeginnersSettings; backendUrl: string; waitingWhatsapp: string } | null>(null);
 
   // Tab 1: Portal Locks state
   const [lockedSections, setLockedSections] = useState<LockedSections>({
@@ -186,6 +186,7 @@ export default function PortalLocksAdmin() {
     blog: false,
   });
   const [backendUrl, setBackendUrl] = useState('');
+  const [waitingWhatsapp, setWaitingWhatsapp] = useState<string>('+2349042544355');
   const [courseDaysLocks, setCourseDaysLocks] = useState<Record<string, 'locked' | 'unlocked' | 'default'>>({});
   const [courses, setCourses] = useState<any[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -892,11 +893,16 @@ export default function PortalLocksAdmin() {
           resolvedBackendUrl = window.location.origin;
         }
 
+        const wNum = typeof data?.waitingOnboardingWhatsapp === 'string' && data.waitingOnboardingWhatsapp.trim()
+          ? data.waitingOnboardingWhatsapp.trim()
+          : '+2349042544355';
+
         dbStateRef.current = {
           lockedSections: locks,
           courseDaysLocks: courseLocks,
           beginnersSettings: beginners,
-          backendUrl: resolvedBackendUrl
+          backendUrl: resolvedBackendUrl,
+          waitingWhatsapp: wNum
         };
 
         if (!hasUnsavedChangesRef.current) {
@@ -904,6 +910,7 @@ export default function PortalLocksAdmin() {
           setCourseDaysLocks(courseLocks);
           setBeginnersSettings(beginners);
           setBackendUrl(resolvedBackendUrl);
+          setWaitingWhatsapp(wNum);
           setHasUnsavedChanges(false);
         }
       }
@@ -1030,6 +1037,7 @@ export default function PortalLocksAdmin() {
         lockedSections,
         courseDaysLocks,
         backendUrl,
+        waitingOnboardingWhatsapp: (waitingWhatsapp || '+2349042544355').trim(),
         quizzesOverrideMode: beginnersSettings.quizzesOverrideMode,
         timezone: beginnersSettings.timezone,
         triggerTime1: beginnersSettings.triggerTime1,
@@ -1078,7 +1086,8 @@ export default function PortalLocksAdmin() {
         lockedSections,
         courseDaysLocks,
         beginnersSettings,
-        backendUrl
+        backendUrl,
+        waitingWhatsapp
       };
       
       setGradingLogs(prev => [`[SUCCESS ✅] Admin settings successfully committed to Firestore!`, ...prev]);
@@ -1097,6 +1106,7 @@ export default function PortalLocksAdmin() {
       setCourseDaysLocks(dbStateRef.current.courseDaysLocks);
       setBeginnersSettings(dbStateRef.current.beginnersSettings);
       setBackendUrl(dbStateRef.current.backendUrl || '');
+      setWaitingWhatsapp(dbStateRef.current.waitingWhatsapp || '+2349042544355');
       setHasUnsavedChanges(false);
       hasUnsavedChangesRef.current = false;
       setGradingLogs(prev => [`[DISCARDED ↩️] Restored draft settings to current cloud database state.`, ...prev]);
@@ -1603,6 +1613,33 @@ export default function PortalLocksAdmin() {
                 </div>
               );
             })}
+          </div>
+
+          {/* Waiting-Onboarding WhatsApp Number Card (isolated: affects ONLY the waiting-onboarding flow) */}
+          <div className="bg-gradient-to-br from-slate-50 to-slate-100/50 rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+            <div className="space-y-1.5">
+              <h2 className="text-sm md:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-emerald-500" />
+                Waiting-Onboarding WhatsApp Number
+              </h2>
+              <p className="text-xs text-slate-600 font-semibold leading-relaxed">
+                ONLY used by the waiting-onboarding form (the WhatsApp flow students use when no cohort is active). Changing it does NOT touch the Advanced class support number or any other WhatsApp number in the app.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[10px] uppercase font-black text-slate-500 mb-1.5 tracking-wider">Admissions WhatsApp Number</label>
+              <input
+                type="text"
+                placeholder="e.g., 2349042544355"
+                className="w-full bg-white border border-slate-200 text-slate-800 font-semibold text-xs rounded-xl p-3 outline-none focus:ring-1 focus:ring-emerald-500"
+                value={waitingWhatsapp}
+                onChange={(e) => {
+                  setWaitingWhatsapp(e.target.value);
+                  setHasUnsavedChanges(true);
+                  hasUnsavedChangesRef.current = true;
+                }}
+              />
+            </div>
           </div>
 
           {/* Netlify Production Backend URL Config Card */}
