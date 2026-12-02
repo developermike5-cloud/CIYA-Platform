@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Sparkles, BookOpen, Play, CheckCircle2, Clock, Award, FileText, ArrowRight, ShieldCheck } from 'lucide-react';
+import { X, Sparkles, BookOpen, Play, CheckCircle2, Clock, Award, FileText, ArrowRight } from 'lucide-react';
 import { Course, UserProfile } from '../types';
 
 interface CourseCardSplashModalProps {
@@ -10,6 +10,7 @@ interface CourseCardSplashModalProps {
   isAdmin: boolean;
   onClose: () => void;
   onViewDescription: (courseId: string) => void;
+  lessonStats?: { videoCount?: number; dayCount?: number; assignmentCount?: number } | null;
 }
 
 export default function CourseCardSplashModal({
@@ -19,37 +20,45 @@ export default function CourseCardSplashModal({
   isAdmin,
   onClose,
   onViewDescription,
+  lessonStats,
 }: CourseCardSplashModalProps) {
   if (!isOpen || !course) return null;
 
   const progressObj = userProfile?.progress?.[course.id];
   const completedVideosCount = progressObj?.completedVideos ? Object.keys(progressObj.completedVideos).length : 0;
-  const totalVideos = (course.days || []).reduce((acc, d) => acc + (d.videos?.length || 0), 0) || 1;
-  const progressPercent = Math.min(100, Math.round((completedVideosCount / totalVideos) * 100));
+  // Real lesson counts: prefer hydrated lesson data, then the catalog stats
+  // fetched for courses that are not hydrated yet.
+  const totalVideos = Math.max(
+    (course.days || []).reduce((acc, d) => acc + (d.videos?.length || 0), 0),
+    Number(lessonStats?.videoCount || 0)
+  );
+  const progressPercent = totalVideos > 0 ? Math.min(100, Math.round((completedVideosCount / totalVideos) * 100)) : 0;
 
   const isEnrolled = isAdmin || (!!(userProfile?.progress && userProfile.progress[course.id] && userProfile.progress[course.id].accessStatus !== 'revoked'));
   const isAdvanced = course.tier === 'advanced' || course.tier === 'masterclass' || course.level === 'Advanced' || course.level === 'Masterclass';
 
-  const totalAssignments = (course.days || []).filter(d => !!d.assignment).length;
+  const totalAssignments = Math.max(
+    (course.days || []).filter(d => !!d.assignment).length,
+    Number(lessonStats?.assignmentCount || 0)
+  );
 
   return (
     <AnimatePresence>
       {/* Frosted Backdrop below mobile bottom nav bar */}
       <motion.div
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs"
+        animate={{ opacity: 1, transition: { duration: 0.15 } }}
+        exit={{ opacity: 0, transition: { duration: 0.12 } }}
+        className="fixed inset-0 z-[60] bg-slate-950/70"
         onClick={onClose}
       />
 
       {/* Slide-Up Bottom Splash Sheet (Sits strictly ABOVE mobile bottom navigation bar) */}
       <motion.div
         initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
-        transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-        className="fixed inset-x-0 bottom-[62px] sm:bottom-[68px] z-40 max-w-lg mx-auto bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[calc(85dvh-64px)] overflow-hidden font-sans select-none text-left"
+        animate={{ y: 0, transition: { type: 'spring', damping: 30, stiffness: 640, mass: 0.9 } }}
+        exit={{ y: '100%', transition: { duration: 0.18, ease: 'easeIn' } }}
+        className="fixed inset-x-0 bottom-0 z-[60] max-w-lg mx-auto bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[90dvh] overflow-hidden font-sans select-none text-left"
       >
         {/* Grab Handle & Sheet Header */}
         <div className="p-4 pb-2.5 border-b border-slate-100 shrink-0 bg-white">
@@ -94,7 +103,7 @@ export default function CourseCardSplashModal({
               <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-slate-800 to-indigo-950 text-white">
                 <span className="text-4xl mb-2">🎓</span>
                 <span className="text-xs font-black uppercase tracking-wider text-indigo-300">
-                  {course.category || 'CIYA Academy'}
+                  {course.category || 'CIY Academy'}
                 </span>
               </div>
             )}
@@ -143,16 +152,8 @@ export default function CourseCardSplashModal({
           </div>
 
           {/* Quick Metrics Grid */}
-          <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 text-center">
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-center text-indigo-600">
-                <Play className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-black text-slate-900">{totalVideos}</div>
-              <div className="text-[10px] font-bold text-slate-500">Video Lessons</div>
-            </div>
-
-            <div className="space-y-0.5 border-x border-slate-200">
+          <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 text-center">
+            <div className="space-y-0.5 border-r border-slate-200">
               <div className="flex items-center justify-center text-amber-500">
                 <FileText className="w-4 h-4" />
               </div>
@@ -168,19 +169,6 @@ export default function CourseCardSplashModal({
               <div className="text-[10px] font-bold text-slate-500">On 100% Pass</div>
             </div>
           </div>
-
-          {/* Course Description / Overview Excerpt */}
-          {course.description && (
-            <div className="space-y-1 text-left bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200/60">
-              <div className="text-[10px] font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
-                Course Curriculum Overview
-              </div>
-              <p className="text-xs text-slate-700 font-medium leading-relaxed line-clamp-3">
-                {course.description}
-              </p>
-            </div>
-          )}
 
           {/* If Enrolled: Show Progress Bar */}
           {isEnrolled && (
@@ -203,7 +191,7 @@ export default function CourseCardSplashModal({
         </div>
 
         {/* Modal Sticky Bottom Action: Leads to Course Description & Syllabus Page */}
-        <div className="p-4 border-t border-slate-100 bg-white shrink-0">
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white shrink-0">
           <button
             type="button"
             onClick={() => {

@@ -57,18 +57,17 @@ export default function RegisteredCoursesSplashModal({
       {/* Backdrop below bottom nav */}
       <motion.div
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs"
+        animate={{ opacity: 1, transition: { duration: 0.15 } }}
+        exit={{ opacity: 0, transition: { duration: 0.12 } }}
+        className="fixed inset-0 z-40 bg-slate-950/70"
         onClick={onClose}
       />
 
       {/* Slide-Up Bottom Splash Sheet (Sits strictly ABOVE bottom navigation bar) */}
       <motion.div
         initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
-        transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+        animate={{ y: 0, transition: { type: 'spring', damping: 30, stiffness: 640, mass: 0.9 } }}
+        exit={{ y: '100%', transition: { duration: 0.18, ease: 'easeIn' } }}
         className="fixed inset-x-0 bottom-[62px] sm:bottom-[68px] z-40 max-w-3xl mx-auto bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[calc(90dvh-64px)] overflow-hidden text-left font-sans select-none"
       >
         {/* Header */}
@@ -130,7 +129,7 @@ export default function RegisteredCoursesSplashModal({
                 </div>
                 <h4 className="text-sm font-black text-slate-900">No registered courses yet</h4>
                 <p className="text-xs text-slate-500 font-medium max-w-sm mx-auto">
-                  Browse the CIYA Academy explore catalog to start learning and enroll in your first course track.
+                  Browse the CIY Academy explore catalog to start learning and enroll in your first course track.
                 </p>
                 <button
                   type="button"

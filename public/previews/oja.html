@@ -1,0 +1,582 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Oja</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Invoicing, stock and bookkeeping for Nigerian shops, traders and small businesses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* Layout: clean fintech. Cool paper-grey ground, near-black ink, one tomato accent, lime used only for money-in highlights. Hero is a live dashboard with a WhatsApp invoice phone overlapping it. */
+:root{
+  --bg:#F5F6F8;--surface:#FFFFFF;--surface2:#EDEFF3;--ink:#101521;--muted:#5B6376;--line:#E1E4EB;
+  --accent:#D93D1C;--on-accent:#FFFFFF;--accent-soft:#FCE8E3;--lime:#D9F55B;--lime-ink:#1D2A00;
+  --ok:#14804A;--ok-soft:#DDF3E7;--warn:#B45309;--warn-soft:#FDEFD6;--bad:#C0261C;--bad-soft:#FBE3E0;
+  --wa:#1FA855;--chart1:#101521;--chart2:#D93D1C;--shadow:0 24px 60px rgba(16,21,33,.14);
+  --display:'Sora','Segoe UI',system-ui,sans-serif;--body:'DM Sans','Segoe UI',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0C0F16;--surface:#141926;--surface2:#1B2132;--ink:#F2F4F8;--muted:#9AA3B8;--line:#252C40;--accent:#FF6B47;--on-accent:#1A0803;--accent-soft:#3A1810;--lime:#D9F55B;--lime-ink:#1D2A00;--ok:#4BD58C;--ok-soft:#10301F;--warn:#F5B454;--warn-soft:#3A2A0C;--bad:#FF8F86;--bad-soft:#3B1613;--chart1:#8FA2FF;--chart2:#FF6B47;--shadow:0 24px 60px rgba(0,0,0,.5);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0C0F16;--surface:#141926;--surface2:#1B2132;--ink:#F2F4F8;--muted:#9AA3B8;--line:#252C40;--accent:#FF6B47;--on-accent:#1A0803;--accent-soft:#3A1810;--lime:#D9F55B;--lime-ink:#1D2A00;--ok:#4BD58C;--ok-soft:#10301F;--warn:#F5B454;--warn-soft:#3A2A0C;--bad:#FF8F86;--bad-soft:#3B1613;--chart1:#8FA2FF;--chart2:#FF6B47;--shadow:0 24px 60px rgba(0,0,0,.5);color-scheme:dark}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:50;background:var(--bg)}
+h1,h2,h3,h4{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.025em}
+h2{font-size:clamp(1.8rem,4vw,2.9rem);font-weight:800;line-height:1.08}
+p{margin:0}a{color:inherit}
+button,input,select{font-family:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--body);color:var(--accent);margin-bottom:16px}
+.eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.sec{padding-block:clamp(56px,8vw,104px);scroll-margin-top:72px}
+.sec-head{max-width:640px;margin-bottom:38px}
+.sec-head p{color:var(--muted);margin-top:14px;font-size:1.05rem}
+.rv{transform:translateY(24px);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.rv.in{transform:none}
+.tnum{font-variant-numeric:tabular-nums}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 24px;border-radius:12px;font:700 15px/1 var(--body);border:2px solid transparent;cursor:pointer;text-decoration:none;transition:transform .2s,box-shadow .2s,background .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn[disabled]{opacity:.6;cursor:not-allowed;transform:none}
+.btn-acc{background:var(--accent);color:var(--on-accent);box-shadow:0 10px 24px color-mix(in srgb,var(--accent) 32%,transparent)}
+.btn-ink{background:var(--ink);color:var(--bg)}
+.btn-line{background:transparent;border-color:var(--line);color:var(--ink)}
+.btn-line:hover{border-color:var(--ink)}
+.btn-wa{background:var(--wa);color:#fff}
+.btn-sm{padding:9px 14px;font-size:13px;border-radius:9px}
+.btn-block{width:100%}
+.inp{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:500 15px/1.3 var(--body)}
+.inp:focus-visible{border-color:var(--accent);outline-offset:0}
+
+/* header */
+.hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.hdr-in{display:flex;align-items:center;gap:22px;height:68px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font:800 24px/1 var(--display);letter-spacing:-.04em}
+.nav{display:flex;gap:26px;margin-left:auto;font-weight:600;font-size:15px}
+.nav a{text-decoration:none;color:var(--muted);transition:color .2s}
+.nav a:hover{color:var(--ink)}
+.hdr-act{display:flex;gap:10px;align-items:center}
+@media(max-width:900px){.nav{display:none}.hdr-act{margin-left:auto}}
+.icon-btn{width:42px;height:42px;display:inline-grid;place-items:center;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:11px;cursor:pointer}
+.icon-btn:hover{border-color:var(--ink)}
+.hide-sm{display:inline}
+@media(max-width:560px){.hide-sm{display:none}}
+
+/* hero */
+.hero{position:relative;padding-block:clamp(36px,6vw,84px) clamp(40px,6vw,76px);overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background-image:radial-gradient(var(--line) 1.2px,transparent 1.4px);background-size:26px 26px;opacity:.9;-webkit-mask-image:radial-gradient(ellipse 60% 70% at 78% 40%,#000,transparent 75%);mask-image:radial-gradient(ellipse 60% 70% at 78% 40%,#000,transparent 75%)}
+.hero-grid{position:relative;display:grid;grid-template-columns:.92fr 1.08fr;gap:clamp(28px,4vw,56px);align-items:center}
+@media(max-width:960px){.hero-grid{grid-template-columns:1fr}}
+.hero-copy{min-width:0}
+.hero-copy>*{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+.hero-copy>:nth-child(2){animation-delay:.08s}.hero-copy>:nth-child(3){animation-delay:.16s}.hero-copy>:nth-child(4){animation-delay:.24s}.hero-copy>:nth-child(5){animation-delay:.32s}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}}
+.hero h1{font-size:clamp(2.35rem,5.4vw,4.1rem);font-weight:800;line-height:1.02;margin-bottom:20px}
+.hero h1 mark{background:var(--lime);color:var(--lime-ink);padding:0 .14em;border-radius:.16em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.lede{font-size:clamp(1rem,1.5vw,1.2rem);color:var(--muted);max-width:50ch}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.hero-note{margin-top:20px;color:var(--muted);font-size:14px;display:flex;gap:6px 18px;flex-wrap:wrap}
+.hero-note span::before{content:"✓";color:var(--ok);font-weight:800;margin-right:6px}
+
+.vis{position:relative;min-width:0}
+.dash{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.dash-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface2)}
+.dash-bar i{width:10px;height:10px;border-radius:50%;background:var(--line);display:block}
+.dash-bar b{margin-left:10px;font:600 12px var(--body);color:var(--muted)}
+.dash-body{padding:clamp(14px,2vw,22px);display:grid;gap:16px}
+.live{display:inline-flex;align-items:center;gap:6px;font:700 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--ok) 0%,transparent);opacity:.5}0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 50%,transparent)}}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);min-width:0}
+.kpi small{display:block;color:var(--muted);font:600 12px var(--body)}
+.kpi b{display:block;font:700 clamp(1.05rem,2.2vw,1.45rem)/1.2 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi em{font:700 12px var(--body);font-style:normal}
+.kpi em.up{color:var(--ok)}.kpi em.dn{color:var(--bad)}
+.dash-cols{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+@media(max-width:620px){.dash-cols{grid-template-columns:1fr}}
+.panel-t{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 13px var(--body);margin-bottom:8px}
+.panel-t span{color:var(--muted);font-weight:600}
+.chart{width:100%;height:auto;display:block}
+.chart text{font:600 11px var(--body);fill:var(--muted)}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .bar{fill:var(--chart1);opacity:.2;transition:opacity .2s}
+.chart .bar.today{fill:var(--accent);opacity:1}
+.chart g:hover .bar{opacity:.55}
+.chart .bar.today{transition:y .6s,height .6s}
+.pay-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;overflow:hidden}
+.pay{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);animation:slide .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes slide{from{opacity:0;transform:translateY(-14px)}}
+.pay .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 12px var(--display);background:var(--surface2);color:var(--ink)}
+.pay b{display:block;font-size:13.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pay small{color:var(--muted);font-size:12px}
+.pay .amt{font:700 13.5px var(--display);color:var(--ok);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pay>div{min-width:0}
+.vis{padding-bottom:288px}
+.match{position:absolute;right:18px;bottom:96px;z-index:2;display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 18px;box-shadow:var(--shadow);animation:float 7s ease-in-out infinite reverse}
+.match .mk{width:34px;height:34px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;font-weight:800;flex:none}
+.match b{display:block;font-size:14.5px;line-height:1.3}
+.match small{color:var(--muted);font-size:12.5px}
+.phone{position:absolute;left:28px;bottom:0;width:208px;background:#0E1412;border-radius:30px;padding:9px;box-shadow:var(--shadow);z-index:2;animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+.phone-in{background:#E7DDD3;border-radius:22px;overflow:hidden;font-size:12px;color:#111}
+.phone-h{background:#0B6A57;color:#fff;padding:9px 12px;display:flex;align-items:center;gap:8px;font-weight:600}
+.phone-h i{width:22px;height:22px;border-radius:50%;background:#fff;color:#0B6A57;display:grid;place-items:center;font:800 11px var(--display);font-style:normal}
+.bubble{margin:10px;background:#fff;border-radius:4px 12px 12px 12px;padding:10px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.bubble b{display:block;font-size:12.5px}
+.bubble .row{display:flex;justify-content:space-between;gap:8px;margin-top:4px;color:#444}
+.bubble .tot{border-top:1px dashed #ccc;margin-top:6px;padding-top:6px;font-weight:800;color:#111;font-size:13px}
+.bubble .pb{display:block;margin-top:8px;text-align:center;background:#EAF6F0;color:#0B6A57;border-radius:8px;padding:7px;font-weight:700}
+.bubble small{display:block;text-align:right;color:#888;margin-top:6px;font-size:10px}
+.phone-r{margin:0 10px 12px;background:#DCF8C6;border-radius:12px 4px 12px 12px;padding:8px 10px;margin-left:34px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+@media(max-width:960px){.vis{padding-bottom:0}.match{display:none}.phone{position:relative;left:auto;bottom:auto;margin:-14px auto 0;animation:none}}
+
+.markets{border-block:1px solid var(--line);background:var(--surface)}
+.markets .wrap{display:flex;align-items:center;gap:18px 34px;flex-wrap:wrap;padding-block:22px}
+.markets p{font:600 14px var(--body);color:var(--muted);max-width:22ch}
+.markets ul{list-style:none;margin:0;padding:0;display:flex;gap:10px;flex-wrap:wrap}
+.markets li{padding:9px 14px;border:1px solid var(--line);border-radius:999px;font:700 13.5px var(--display);letter-spacing:-.01em;background:var(--bg)}
+
+/* demo */
+.demo{display:grid;grid-template-columns:.8fr 1.3fr;gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:900px){.demo{grid-template-columns:1fr}}
+.tabs{display:grid;gap:8px}
+@media(max-width:900px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.tabs{grid-template-columns:1fr}}
+.tab{text-align:left;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:16px 18px;cursor:pointer;transition:border-color .2s,transform .2s;display:grid;gap:4px}
+.tab:hover{transform:translateY(-2px)}
+.tab b{font:700 1.05rem var(--display);letter-spacing:-.02em}
+.tab span{color:var(--muted);font-size:14px}
+.tab[aria-selected="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.6vw,28px);min-height:430px;box-shadow:var(--shadow);min-width:0}
+.stage>div{animation:swap .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes swap{from{opacity:0;transform:translateY(10px)}}
+.st-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.st-h h3{font-size:1.25rem;font-weight:700}
+.pill{display:inline-block;padding:4px 10px;border-radius:999px;font:700 12px var(--body)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.tblw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:430px}
+th{font:700 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);font-size:14.5px;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.qty{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:9px}
+.qty button{width:30px;height:30px;border:0;background:none;color:var(--ink);font-size:17px;cursor:pointer}
+.qty output{min-width:24px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.inv-meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-bottom:14px}
+.inv-meta b{color:var(--ink)}
+.totals{margin-left:auto;margin-top:14px;max-width:290px;display:grid;gap:8px}
+.totals div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.totals .g{font:800 1.4rem var(--display);padding-top:10px;border-top:2px solid var(--ink);letter-spacing:-.03em}
+.sw{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;cursor:pointer}
+.sw input{position:absolute;opacity:0}
+.sw i{width:40px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:background .2s;flex:none}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.sw input:checked+i{background:var(--ok)}
+.sw input:checked+i::after{transform:translateX(16px)}
+.sw input:focus-visible+i{outline:3px solid var(--accent);outline-offset:2px}
+.inv-act{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.meter{height:8px;width:100%;min-width:70px;background:var(--surface2);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--ok);width:var(--w);animation:grow 1s cubic-bezier(.2,.8,.2,1)}
+.meter.warn i{background:var(--warn)}.meter.bad i{background:var(--bad)}
+@keyframes grow{from{width:0}}
+.owed-top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
+.owed-top b{font:800 2rem var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.owed-top span{color:var(--muted)}
+.deb{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.deb:last-child{border-bottom:0}
+.deb b{display:block}
+.deb small{color:var(--muted)}
+.deb .amt{font:700 1.05rem var(--display);font-variant-numeric:tabular-nums;text-align:right}
+.rep-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:520px){.rep-kpis{grid-template-columns:1fr}}
+.legend{display:flex;gap:16px;font:600 13px var(--body);color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* features */
+.fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.fgrid{grid-template-columns:1fr}}
+.f{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;display:grid;gap:10px;align-content:start;transition:translate .25s,box-shadow .25s}
+.f:hover{translate:0 -4px;box-shadow:var(--shadow)}
+.f svg{width:40px;height:40px;padding:9px;border-radius:11px;background:var(--accent-soft);stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.f h3{font-size:1.12rem;font-weight:700}
+.f p{color:var(--muted);font-size:15px}
+
+/* pricing */
+.bill{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:4px;gap:4px;margin-bottom:28px;background:var(--surface)}
+.bill button{padding:10px 18px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:700 14px var(--body);cursor:pointer}
+.bill button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.bill .save{background:var(--lime);color:var(--lime-ink);font:800 11px/1 var(--body);padding:5px 8px;border-radius:99px;margin-left:4px;letter-spacing:.02em}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media(max-width:1000px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.plans{grid-template-columns:1fr}}
+.plan{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:14px}
+.plan.pop{border:2px solid var(--ink);box-shadow:var(--shadow)}
+.plan .tag{position:absolute;top:-13px;left:22px;background:var(--lime);color:var(--lime-ink);font:800 11px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:99px}
+.plan h3{font-size:1.2rem;font-weight:700}
+.plan .for{color:var(--muted);font-size:14px;min-height:3em}
+.plan .pr{font:800 2.1rem/1.05 var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums;min-height:2.4rem}
+.plan .pr small{font:600 14px var(--body);color:var(--muted);letter-spacing:0}
+.plan .sub{color:var(--muted);font-size:13px;min-height:1.4em;margin-top:-6px}
+.plan ul{list-style:none;margin:0;padding:14px 0 0;border-top:1px solid var(--line);display:grid;gap:10px;font-size:14.5px;flex:1}
+.plan li{display:flex;gap:10px}
+.plan li::before{content:"✓";color:var(--ok);font-weight:800}
+.fine{margin-top:20px;color:var(--muted);font-size:14px}
+
+/* proof */
+.quotes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.quotes{grid-template-columns:1fr}}
+.q{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:22px;justify-content:space-between;margin:0}
+.q .res{font:800 1.9rem/1 var(--display);letter-spacing:-.04em;color:var(--accent)}
+.q .res small{display:block;font:600 13px var(--body);color:var(--muted);letter-spacing:0;margin-top:6px}
+.q p{font-size:16.5px}
+.q footer{display:flex;gap:12px;align-items:center}
+.q .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:700 14px var(--display);background:var(--ink);color:var(--bg);flex:none}
+.q b{display:block;font-size:15px}.q small{color:var(--muted)}
+
+/* cta */
+.cta{background:var(--ink);color:var(--bg);border-radius:28px;padding:clamp(28px,5vw,64px);display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,56px);align-items:center}
+@media(max-width:860px){.cta{grid-template-columns:1fr}}
+.cta h2{color:var(--bg)}
+.cta p.l{margin-top:14px;opacity:.78;max-width:42ch}
+.cta .form{background:var(--surface);color:var(--ink);border-radius:18px;padding:clamp(18px,3vw,28px);min-width:0}
+.fld{display:grid;gap:6px;margin-bottom:14px}
+.fld label{font:700 13px var(--body)}
+.fld small{display:none;color:var(--bad);font-size:13px}
+.fld.bad small{display:block}.fld.bad .inp,.fld.bad .ph{border-color:var(--bad)}
+.ph{display:flex;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.ph span{padding:13px 12px;font-weight:700;background:var(--surface2)}
+.ph .inp{border:0;border-radius:0}
+.ph:focus-within{border-color:var(--accent)}
+.done{display:grid;gap:14px;justify-items:center;text-align:center;padding:14px 0}
+.tick{width:76px;height:76px;border-radius:50%;background:var(--ok);display:grid;place-items:center;animation:pop .6s}
+@keyframes pop{40%{transform:scale(1.15)}}
+.tick svg{width:40px;height:40px}.tick path{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .6s .25s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* faq + footer */
+.faq{display:grid;grid-template-columns:.8fr 1.2fr;gap:clamp(24px,5vw,64px)}
+@media(max-width:900px){.faq{grid-template-columns:1fr}}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:18px 34px 18px 0;font:700 1.12rem var(--display);letter-spacing:-.02em;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:4px;top:12px;font-size:28px;font-weight:500;color:var(--accent);transition:transform .3s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{padding-bottom:20px;color:var(--muted);max-width:60ch}
+.ftr{border-top:1px solid var(--line);padding-block:48px 36px;margin-top:20px}
+.ftr-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:28px}
+@media(max-width:860px){.ftr-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.ftr-grid{grid-template-columns:1fr}}
+.ftr h4{font:700 13px var(--body);color:var(--muted);margin-bottom:12px;letter-spacing:0}
+.ftr ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:15px}
+.ftr a{text-decoration:none}.ftr a:hover{color:var(--accent)}
+.ftr p{color:var(--muted);font-size:15px;max-width:30ch}
+.legal{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:200;translate:-50% 30px;opacity:0;max-width:calc(100% - 32px);padding:12px 20px;border-radius:12px;background:var(--ink);color:var(--bg);font:600 14px var(--body);pointer-events:none;transition:translate .35s,opacity .35s}
+.toast.on{translate:-50% 0;opacity:1}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+
+<header class="hdr"><div class="wrap hdr-in">
+  <a class="brand" href="#top" aria-label="Oja home">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="var(--accent)"/><path d="M9 13h16l-1.800 11a2 2 0 0 1-2 1.700H12.800a2 2 0 0 1-2-1.700L9 13z" fill="var(--on-accent)"/><path d="M13 13v-1.500a4 4 0 0 1 8 0V13" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="19" r="2.200" fill="var(--accent)"/></svg>
+    <span>Oja</span>
+  </a>
+  <nav class="nav" aria-label="Main"><a href="#demo">Try it</a><a href="#features">Why Oja</a><a href="#pricing">Pricing</a><a href="#stories">Stories</a><a href="#faq">FAQ</a></nav>
+  <div class="hdr-act">
+    <button class="icon-btn" id="theme" aria-label="Switch light or dark theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
+    <a class="btn btn-acc btn-sm" href="#start" style="padding:12px 18px">Start free</a>
+  </div>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap hero-grid">
+  <div class="hero-copy">
+    <p class="eyebrow">Bookkeeping for Nigerian businesses</p>
+    <h1>Know who paid, who owes and <mark>what is left</mark> in stock.</h1>
+    <p class="lede">Oja replaces the exercise book. Send invoices on WhatsApp, track stock by the carton, chase debtors politely and see your profit at the end of every day. It works even when the network does not.</p>
+    <div class="cta-row"><a class="btn btn-acc" href="#start">Start free</a><a class="btn btn-line" href="#demo">Try the demo</a></div>
+    <p class="hero-note"><span>Free for 30 invoices a month</span><span>No card needed</span><span>Works offline</span></p>
+  </div>
+  <div class="vis">
+    <div class="dash" aria-label="Oja dashboard preview">
+      <div class="dash-bar"><i></i><i></i><i></i><b>Mama Ngozi Provisions · Aba</b></div>
+      <div class="dash-body">
+        <div class="kpis">
+          <div class="kpi"><small>Sales today</small><b id="kSales">₦0</b><em class="up">+18% vs last Sat</em></div>
+          <div class="kpi"><small>Owed to you</small><b id="kOwed">₦283,500</b><em class="dn">4 customers</em></div>
+          <div class="kpi"><small>Low stock</small><b>3 items</b><em class="dn">Reorder soon</em></div>
+        </div>
+        <div class="dash-cols">
+          <div><div class="panel-t">Sales this week <span>₦ thousands</span></div><svg class="chart" id="heroChart" viewBox="0 0 360 190" role="img" aria-label="Bar chart of daily sales this week"></svg></div>
+          <div><div class="panel-t">Money in <span class="live">Live</span></div><ul class="pay-list" id="feed"></ul></div>
+        </div>
+      </div>
+    </div>
+    <div class="phone" aria-hidden="true"><div class="phone-in">
+      <div class="phone-h"><i>M</i>Mama Nkechi Stores</div>
+      <div class="bubble"><b>Invoice OJA-0231</b><div class="row"><span>Peak milk ×2</span><span>₦57,000</span></div><div class="row"><span>Indomie ×5</span><span>₦49,000</span></div><div class="row tot"><span>Total</span><span>₦106,000</span></div><span class="pb">Pay by transfer</span><small>Sent from Oja · 4:12 pm</small></div>
+      <div class="phone-r">Paid! Sending now 🙏<br><small style="color:#6b8a5a">4:15 pm ✓✓</small></div>
+    </div></div>
+    <div class="match" aria-hidden="true"><span class="mk">✓</span><div><b>Transfer matched</b><small>₦106,000 · invoice OJA-0231</small></div></div>
+  </div>
+</div></section>
+
+<section class="markets"><div class="wrap"><p>Used by traders in markets across Nigeria</p><ul><li>Balogun, Lagos</li><li>Computer Village, Ikeja</li><li>Ariaria, Aba</li><li>Onitsha Main Market</li><li>Kantin Kwari, Kano</li><li>Dugbe, Ibadan</li></ul></div></section>
+
+<section class="sec" id="demo"><div class="wrap">
+  <div class="sec-head"><p class="eyebrow">Try it here</p><h2>This is the real thing. Click around.</h2><p>Change a quantity, switch VAT on, send a reminder. These are working demos with sample data from a provision store in Aba.</p></div>
+  <div class="demo">
+    <div class="tabs" role="tablist" aria-label="Product features" id="tabs"></div>
+    <div class="stage" id="stage" role="tabpanel" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section class="sec" id="features" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><p class="eyebrow">Built for how you trade</p><h2>Made for Nigerian shops, not copied from abroad.</h2><p>Light goes off. Data runs out. Customers pay by transfer and send a screenshot. Oja was built around that.</p></div>
+  <div class="fgrid" id="fgrid"></div>
+</div></section>
+
+<section class="sec" id="pricing" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><p class="eyebrow">Pricing</p><h2>Start free. Pay when you grow.</h2><p>Prices in naira, billed in naira. Cancel any time, and export your records to Excel whenever you like.</p></div>
+  <div class="bill" role="group" aria-label="Billing period"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly<span class="save">2 months free</span></button></div>
+  <div class="plans" id="plans"></div>
+  <p class="fine">Pay by card or bank transfer. All plans include WhatsApp invoices and receipts. VAT at 7.5% is added only if you turn it on.</p>
+</div></section>
+
+<section class="sec" id="stories" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><p class="eyebrow">Stories</p><h2>What changed after the exercise book.</h2></div>
+  <div class="quotes">
+    <figure class="q rv"><div class="res">₦1.2m<small>in unpaid debts collected in 6 weeks</small></div><p>I used to forget who took goods on credit. Now Oja sends the reminder on WhatsApp and the money comes in. My sales girl no longer argues with customers.</p><footer><span class="av">NO</span><div><b>Mama Ngozi Obi</b><small>Provision store, Ariaria Market, Aba</small></div></footer></figure>
+    <figure class="q rv" style="transition-delay:90ms"><div class="res">1 hr<small>saved every night at closing</small></div><p>Before, we counted wrapper bales by hand and argued about the total. Now I open Oja, see what moved, and go home. The stock list is always right.</p><footer><span class="av">AS</span><div><b>Alhaji Sani Danladi</b><small>Fabrics, Kantin Kwari Market, Kano</small></div></footer></figure>
+    <figure class="q rv" style="transition-delay:180ms"><div class="res">0<small>missing transfers since March</small></div><p>Customers send screenshots. Oja matches each one to the invoice, so I know it is real. I run two shops and still sleep well.</p><footer><span class="av">TA</span><div><b>Tolu Adebayo</b><small>Phone accessories, Computer Village, Lagos</small></div></footer></figure>
+  </div>
+</div></section>
+
+<section class="sec" id="start" style="padding-top:0"><div class="wrap">
+  <div class="cta">
+    <div><h2>Close the exercise book tonight.</h2><p class="l">Set up in ten minutes. Add your first items, send your first invoice, and see your profit tomorrow morning.</p></div>
+    <div class="form" id="formBox">
+      <form id="sf" novalidate>
+        <div class="fld" id="w-biz"><label for="f-biz">Business name</label><input class="inp" id="f-biz" autocomplete="organization" placeholder="Mama Ngozi Provisions"><small>Enter your business name.</small></div>
+        <div class="fld" id="w-ph"><label for="f-ph">WhatsApp number</label><div class="ph"><span>+234</span><input class="inp" id="f-ph" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="803 000 0000"></div><small>Enter a valid Nigerian number, like 0803 000 0000.</small></div>
+        <div class="fld"><label for="f-type">What do you sell?</label><select class="inp" id="f-type"><option>Provisions and groceries</option><option>Fashion and fabrics</option><option>Phones and accessories</option><option>Building materials</option><option>Pharmacy</option><option>Restaurant or bakery</option><option>Something else</option></select></div>
+        <button class="btn btn-acc btn-block" type="submit">Create my free account</button>
+      </form>
+    </div>
+  </div>
+</div></section>
+
+<section class="sec" id="faq" style="padding-top:0"><div class="wrap faq">
+  <div><p class="eyebrow">Questions</p><h2>Things traders ask us.</h2></div>
+  <div>
+    <details open><summary>Does it work when there is no network?</summary><p>Yes. You can sell, record stock and write invoices offline. Oja saves them on your phone and syncs as soon as data comes back. Nothing is lost.</p></details>
+    <details><summary>Do I need to be VAT registered?</summary><p>No. VAT is off by default. If you are registered, switch it on per invoice or for the whole shop, and Oja adds 7.5% and keeps a running total for your returns.</p></details>
+    <details><summary>Can my shop girl use it without seeing my profit?</summary><p>Yes. Staff accounts can make sales and check stock, while profit, costs and reports are visible only to you as the owner.</p></details>
+    <details><summary>How do customers pay me?</summary><p>They can pay by bank transfer to your account, or by card on a payment link attached to the invoice. Oja marks the invoice as paid when the money arrives.</p></details>
+    <details><summary>Is my data safe, and can I take it with me?</summary><p>Your records are backed up every day. You can export everything to Excel at any time, even on the free plan. The data is yours.</p></details>
+  </div>
+</div></section>
+</main>
+
+<footer class="ftr"><div class="wrap">
+  <div class="ftr-grid">
+    <div><a class="brand" href="#top"><span>Oja</span></a><p style="margin-top:12px">Invoicing, stock and bookkeeping for Nigerian businesses. Made in Lagos.</p></div>
+    <div><h4>Product</h4><ul><li><a href="#demo">Try the demo</a></li><li><a href="#features">Why Oja</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
+    <div><h4>Contact</h4><ul><li>hello@oja.ng</li><li>+234 700 656 2000</li><li>Yaba, Lagos</li></ul></div>
+    <div><h4>Support</h4><ul><li>WhatsApp, Mon–Sat 8am–7pm</li><li><a href="#faq">FAQ</a></li></ul></div>
+  </div>
+  <div class="legal"><span>© 2026 Oja Technologies Ltd.</span><span>Sample project built at Create It Yourself Academy.</span></div>
+</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const fmt=n=>'₦'+Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)};
+const ini=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
+
+/* theme */
+try{const th=localStorage.getItem('oja-theme');if(th)document.documentElement.dataset.theme=th}catch(e){}
+$('#theme').addEventListener('click',()=>{const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),nx=cur==='dark'?'light':'dark';r.dataset.theme=nx;try{localStorage.setItem('oja-theme',nx)}catch(e){}});
+
+/* reveal */
+const io='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'}):null;
+const watch=()=>$$('.rv:not(.in)').forEach(el=>io?io.observe(el):el.classList.add('in'));
+
+/* shared bar chart: one scale for bars, ticks and labels */
+function bars(opts){
+  const {W,H,L,R,T,B,max,step,labels,series,fmtTick,todayIdx,id}=opts,pw=W-L-R,ph=H-T-B,n=labels.length,gw=pw/n,k=series.length,bw=Math.min(28,gw*.62/k);
+  const y=v=>T+ph*(1-v/max);let h='';
+  for(let v=0;v<=max;v+=step)h+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${fmtTick(v)}</text>`;
+  labels.forEach((lb,i)=>{
+    const cx=L+gw*i+gw/2;h+='<g>';
+    series.forEach((s,j)=>{const v=s.v[i],x=cx-bw*k/2+bw*j+(k>1?j*2:0)-(k>1?1:0),cls=s.cls+(todayIdx===i&&s.today?' today':'');h+=`<rect class="${cls}" ${todayIdx===i&&s.today&&id?'id="'+id+'"':''} x="${x.toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(T+ph-y(v)).toFixed(1)}" rx="4" ${s.fill?'style="fill:'+s.fill+';opacity:1"':''}/>`});
+    h+=`<text x="${cx}" y="${H-8}" text-anchor="middle">${lb}</text></g>`;
+  });
+  return h;
+}
+
+/* hero dashboard */
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const WK=[182,246,215,310,284,198,0];  /* thousands of naira; Sat is today */
+let today=198000;WK[6]=0;
+const HC={W:360,H:190,L:34,R:6,T:10,B:26,max:500,step:100};
+function drawHero(){
+  const vals=[182,246,215,310,284,today/1000,0].slice(0,6);
+  const labels=['Mon','Tue','Wed','Thu','Fri','Sat'];
+  $('#heroChart').innerHTML=bars({...HC,labels,series:[{v:vals,cls:'bar',today:true}],fmtTick:v=>v?v:'0',todayIdx:5,id:'todayBar'});
+}
+const CUS=[['Mama Nkechi Stores','Transfer',45000],['Chief Obi Ventures','Transfer',128500],['Sister Ruth Fabrics','Cash',18400],['Alhaji Bello & Sons','POS',86000],['Emeka Auto Parts','Transfer',62300],['Iya Bola Provisions','Cash',9800],['Mrs Ada Okoro','Transfer',34750],['Baba Tunde Stores','POS',57200]];
+let ci=0;const feed=[];
+function pushPay(initial){
+  const [n,m,a]=CUS[ci++%CUS.length];feed.unshift({n,m,a});if(feed.length>4)feed.pop();
+  if(!initial){today+=a;}
+  $('#feed').innerHTML=feed.map(p=>`<li class="pay"><span class="av">${ini(p.n)}</span><div><b>${esc(p.n)}</b><small>${p.m} · just now</small></div><span class="amt">+${fmt(p.a)}</span></li>`).join('');
+  $('#kSales').textContent=fmt(today);
+  const bar=$('#todayBar');if(bar){drawHero()}
+}
+drawHero();[2,1,0].forEach(i=>{ci=i;pushPay(true)});ci=3;$('#kSales').textContent=fmt(today);
+if(!reduce)setInterval(()=>pushPay(false),3800);
+
+/* demo tabs */
+const TABS=[
+  {k:'inv',t:'Invoices',d:'Send an invoice on WhatsApp in seconds'},
+  {k:'stock',t:'Stock',d:'Know what is left before a customer asks'},
+  {k:'debt',t:'Who owes me',d:'Chase credit without the awkward calls'},
+  {k:'rep',t:'Reports',d:'Daily profit, in plain language'}
+];
+let tab='inv';
+const INV={items:[{n:'Peak milk, carton of 24 tins',q:2,p:28500},{n:'Indomie Onion Chicken, carton',q:5,p:9800},{n:'Dangote sugar, 50kg bag',q:1,p:78000}],vat:false};
+const STK=[{n:'Peak milk, carton',q:38,min:20,max:60},{n:'Indomie Onion Chicken, carton',q:12,min:25,max:80},{n:'Golden Penny semovita, 10kg',q:6,min:15,max:50},{n:'Dangote sugar, 50kg bag',q:41,min:15,max:60},{n:'Titus sardine, carton',q:3,min:10,max:40}];
+const ordered=new Set();
+const DEBT=[{n:'Alhaji Bello & Sons',a:120000,d:14},{n:'Mama Nkechi Stores',a:45000,d:6},{n:'Emeka Auto Parts',a:86500,d:21},{n:'Sister Ruth Fabrics',a:32000,d:3}];
+const reminded=new Set();
+
+function tabsUI(){
+  $('#tabs').innerHTML=TABS.map(t=>`<button class="tab" role="tab" id="tab-${t.k}" data-tab="${t.k}" aria-selected="${t.k===tab}"><b>${t.t}</b><span>${t.d}</span></button>`).join('');
+}
+function invTotals(){const sub=INV.items.reduce((s,i)=>s+i.q*i.p,0),vat=INV.vat?Math.round(sub*.075):0;return {sub,vat,total:sub+vat}}
+function invHTML(){
+  const t=invTotals();
+  return `<div><div class="st-h"><h3>Invoice OJA-0231</h3><span class="pill warn">Unpaid</span></div>
+  <div class="inv-meta"><span>To: <b>Mama Nkechi Stores, Ariaria</b></span><span>Date: <b>21 Nov 2026</b></span></div>
+  <div class="tblw"><table><thead><tr><th>Item</th><th>Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>${INV.items.map((i,x)=>`<tr><td>${i.n}</td><td><div class="qty"><button data-iq="${x}" data-d="-1" aria-label="Fewer ${esc(i.n)}">−</button><output>${i.q}</output><button data-iq="${x}" data-d="1" aria-label="More ${esc(i.n)}">+</button></div></td><td class="r tnum">${fmt(i.p)}</td><td class="r tnum"><b>${fmt(i.p*i.q)}</b></td></tr>`).join('')}</tbody></table></div>
+  <div class="totals"><label class="sw"><input type="checkbox" id="vatSw" ${INV.vat?'checked':''}><i></i>Add VAT (7.5%)</label><div><span>Subtotal</span><b>${fmt(t.sub)}</b></div>${INV.vat?`<div><span>VAT 7.5%</span><b>${fmt(t.vat)}</b></div>`:''}<div class="g"><span>Total</span><span>${fmt(t.total)}</span></div></div>
+  <div class="inv-act"><button class="btn btn-wa" id="sendWa">Send on WhatsApp</button><button class="btn btn-line" id="markPaid">Mark as paid</button></div></div>`;
+}
+function stockHTML(){
+  const low=STK.filter(s=>s.q<s.min&&!ordered.has(s.n)).length;
+  return `<div><div class="st-h"><h3>Stock levels</h3><span class="pill ${low?'bad':'ok'}">${low?low+' to reorder':'All stocked'}</span></div><div class="tblw"><table><thead><tr><th>Item</th><th>In stock</th><th style="width:26%">Level</th><th class="r"></th></tr></thead><tbody>${STK.map((s,i)=>{const lowQ=s.q<s.min,crit=s.q<s.min/2,cls=crit?'bad':lowQ?'warn':'',on=ordered.has(s.n);return `<tr><td>${s.n}</td><td class="tnum"><b>${s.q}</b></td><td><div class="meter ${cls}" style="--w:${Math.min(100,s.q/s.max*100)}%"><i></i></div></td><td class="r">${lowQ?(on?'<span class="pill ok">On order</span>':`<button class="btn btn-ink btn-sm" data-ro="${i}">Reorder</button>`):'<span class="pill ok">Good</span>'}</td></tr>`}).join('')}</tbody></table></div></div>`;
+}
+function debtHTML(){
+  const tot=DEBT.reduce((s,d)=>s+d.a,0);
+  return `<div><div class="st-h"><h3>Who owes me</h3></div><div class="owed-top"><b>${fmt(tot)}</b><span>owed by ${DEBT.length} customers</span></div>${DEBT.map((d,i)=>{const sent=reminded.has(i),c=d.d>=14?'bad':d.d>=7?'warn':'ok';return `<div class="deb"><div><b>${d.n}</b><small>${d.d} days overdue</small></div><div class="amt">${fmt(d.a)}</div><span class="pill ${c}" style="justify-self:start">${d.d>=14?'Overdue':d.d>=7?'Due soon':'New'}</span><div style="justify-self:end">${sent?'<span class="pill ok">Reminder sent</span>':`<button class="btn btn-ink btn-sm" data-rm="${i}">Send reminder</button>`}</div></div>`}).join('')}</div>`;
+}
+const MO=['Jun','Jul','Aug','Sep','Oct','Nov'],REV=[4.1,4.6,5.2,5.0,6.1,6.8],PRO=[1.3,1.5,1.9,1.7,2.4,2.7];
+function repHTML(){
+  const svg=bars({W:520,H:230,L:40,R:8,T:10,B:26,max:8,step:2,labels:MO,fmtTick:v=>'₦'+v+'m',series:[{v:REV,cls:'bar'},{v:PRO,cls:'bar',fill:'var(--accent)'}],todayIdx:-1});
+  return `<div><div class="st-h"><h3>November so far</h3><span class="pill ok">Profit up 12%</span></div><div class="rep-kpis"><div class="kpi"><small>Revenue</small><b>₦6.84m</b></div><div class="kpi"><small>Expenses</small><b>₦4.12m</b></div><div class="kpi"><small>Profit</small><b style="color:var(--ok)">₦2.72m</b></div></div><div class="legend"><span><i style="background:var(--chart1);opacity:.25"></i>Revenue</span><span><i style="background:var(--accent)"></i>Profit</span></div><svg class="chart" viewBox="0 0 520 230" role="img" aria-label="Revenue and profit for the last six months, in millions of naira">${svg}</svg></div>`;
+}
+function render(){
+  tabsUI();
+  $('#stage').setAttribute('aria-labelledby','tab-'+tab);
+  $('#stage').innerHTML=`<div>${({inv:invHTML,stock:stockHTML,debt:debtHTML,rep:repHTML})[tab]()}</div>`;
+  $('#stage > div > div').style.animation='none';
+}
+function rerender(){const st=$('#stage');const keep=st.scrollTop;$('#stage').innerHTML=`<div>${({inv:invHTML,stock:stockHTML,debt:debtHTML,rep:repHTML})[tab]()}</div>`;$('#stage > div').style.animation='none'}
+
+document.addEventListener('click',e=>{
+  const t=e.target;let el;
+  if((el=t.closest('[data-tab]'))){tab=el.dataset.tab;tabsUI();$('#stage').innerHTML=`<div>${({inv:invHTML,stock:stockHTML,debt:debtHTML,rep:repHTML})[tab]()}</div>`;$('#stage').setAttribute('aria-labelledby','tab-'+tab);return}
+  if((el=t.closest('[data-iq]'))){const i=INV.items[+el.dataset.iq];i.q=Math.max(0,Math.min(99,i.q+ +el.dataset.d));rerender();const b=$(`[data-iq="${el.dataset.iq}"][data-d="${el.dataset.d}"]`);if(b)b.focus({preventScroll:true});return}
+  if(t.closest('#sendWa')){const tt=invTotals();toast('Invoice for '+fmt(tt.total)+' sent to Mama Nkechi on WhatsApp');return}
+  if(t.closest('#markPaid')){toast('Marked as paid. Stock and your books are updated.');return}
+  if((el=t.closest('[data-ro]'))){ordered.add(STK[+el.dataset.ro].n);toast('Reorder sent to your supplier on WhatsApp');rerender();return}
+  if((el=t.closest('[data-rm]'))){const i=+el.dataset.rm;reminded.add(i);toast('Polite reminder sent to '+DEBT[i].n);rerender();return}
+  if((el=t.closest('[data-bill]'))){bill=el.dataset.bill;$$('[data-bill]').forEach(b=>b.setAttribute('aria-pressed',b===el));plans();return}
+});
+document.addEventListener('change',e=>{if(e.target.id==='vatSw'){INV.vat=e.target.checked;rerender();const s=$('#vatSw');if(s)s.focus({preventScroll:true})}});
+document.addEventListener('keydown',e=>{
+  const tb=e.target.closest&&e.target.closest('[role="tab"]');if(!tb)return;
+  const ks=TABS.map(t=>t.k),i=ks.indexOf(tb.dataset.tab);let n=-1;
+  if(e.key==='ArrowDown'||e.key==='ArrowRight')n=(i+1)%ks.length;if(e.key==='ArrowUp'||e.key==='ArrowLeft')n=(i-1+ks.length)%ks.length;
+  if(n>-1){e.preventDefault();tab=ks[n];tabsUI();$('#stage').innerHTML=`<div>${({inv:invHTML,stock:stockHTML,debt:debtHTML,rep:repHTML})[tab]()}</div>`;$('#tab-'+tab).focus()}
+});
+
+/* features */
+const IC={
+  off:'<path d="M3 9a14 14 0 0 1 18 0M6 12.500a9.500 9.500 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 19.500v.01M4 4l16 16"/>',
+  wa:'<path d="M4 20l1.300-4.200A8 8 0 1 1 8.400 18.800L4 20z"/><path d="M9 9.500c.5 2.200 2.300 4 4.500 4.700"/>',
+  rec:'<path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 9h6M9 13h6"/>',
+  vat:'<path d="M5 19L19 5"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>',
+  staff:'<circle cx="9" cy="8" r="3.500"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3.500 3.500 0 0 1 0 6.500M18 20a6 6 0 0 0-2.500-5"/>',
+  shop:'<path d="M4 10h16M5 10l1-5h12l1 5M5 10v10h14V10M10 20v-5h4v5"/>'
+};
+const FE=[
+  ['off','Works offline','Make sales and write invoices when the network is down. Oja syncs when you are back online.'],
+  ['wa','WhatsApp first','Invoices, receipts and reminders go to your customers on WhatsApp, where they already are.'],
+  ['rec','Matches transfers','Customers send screenshots. Oja checks each payment against your account and marks the invoice paid.'],
+  ['vat','VAT when you need it','Switch on 7.5% VAT per invoice, and see what you have collected before you file.'],
+  ['staff','Staff, safely','Let your shop girl sell and count stock. Profit and costs stay visible only to you.'],
+  ['shop','More than one shop','Run Aba and Onitsha from one login, and see which branch is making the money.']
+];
+$('#fgrid').innerHTML=FE.map((f,i)=>`<article class="f rv" style="transition-delay:${(i%3)*80}ms"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[f[0]]}</svg><h3>${f[1]}</h3><p>${f[2]}</p></article>`).join('');
+
+/* pricing */
+const PL=[
+  {n:'Free',m:0,f:'For a new shop finding its feet',l:['30 invoices a month','Up to 50 stock items','1 user','WhatsApp receipts','Export to Excel'],c:'Start free',v:'btn-line'},
+  {n:'Trader',m:3500,f:'For a busy shop or market stall',l:['Unlimited invoices','Unlimited stock items','2 users','Debtor reminders','Offline mode'],c:'Choose Trader',v:'btn-acc',pop:1},
+  {n:'Business',m:9500,f:'For shops with staff and branches',l:['Up to 3 shops','10 users','Transfer matching','VAT and profit reports','Payment links by card'],c:'Choose Business',v:'btn-ink'},
+  {n:'Enterprise',m:null,f:'For chains, wholesalers and distributors',l:['Unlimited shops and users','Custom reports','Onboarding at your shop','Priority WhatsApp support'],c:'Talk to us',v:'btn-line'}
+];
+let bill='m';
+function plans(){
+  $('#plans').innerHTML=PL.map((p,i)=>{
+    let pr,sub='';
+    if(p.m===null){pr='Custom'}
+    else if(p.m===0){pr='₦0 <small>forever</small>'}
+    else if(bill==='m'){pr=fmt(p.m)+' <small>/ month</small>';sub='Billed monthly'}
+    else{pr=fmt(p.m*10)+' <small>/ year</small>';sub='About '+fmt(p.m*10/12)+' a month, you save '+fmt(p.m*2)}
+    return `<article class="plan${p.pop?' pop':''}">${p.pop?'<span class="tag">Most popular</span>':''}<h3>${p.n}</h3><p class="for">${p.f}</p><p class="pr">${pr}</p><p class="sub">${sub}</p><a class="btn ${p.v} btn-block" href="#start">${p.c}</a><ul>${p.l.map(x=>`<li>${x}</li>`).join('')}</ul></article>`}).join('');
+}
+
+/* signup */
+function normPhone(v){let d=v.replace(/\D/g,'');if(d.startsWith('234'))d=d.slice(3);if(d.startsWith('0'))d=d.slice(1);return /^[789][01]\d{8}$/.test(d)?d:null}
+$('#sf').addEventListener('submit',e=>{
+  e.preventDefault();
+  const biz=$('#f-biz').value.trim(),ph=normPhone($('#f-ph').value);
+  const chk=[['w-biz',biz.length>1],['w-ph',!!ph]];chk.forEach(([id,ok])=>$('#'+id).classList.toggle('bad',!ok));
+  const bad=chk.find(c=>!c[1]);if(bad){$('#'+bad[0]).querySelector('input').focus();return}
+  $('#formBox').innerHTML=`<div class="done"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></div><h3 style="font-size:1.6rem;font-weight:800">${esc(biz)} is ready.</h3><p style="color:var(--muted);max-width:36ch">We sent a sign-in link to +234 ${esc(ph)} on WhatsApp. Add your first ten items and send your first invoice tonight.</p></div>`;
+});
+
+/* boot */
+render();plans();watch();
+})();
+</script>
+
+<script>
+/* CIYA preview lock: every click stays inside this frame, nothing opens out. */
+(function(){
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    var a = t && t.closest ? t.closest('a') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (/^https?:\/\//i.test(href) || (a.getAttribute('target') && a.getAttribute('target') !== '_self')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  document.addEventListener('submit', function(e){ e.preventDefault(); }, true);
+})();
+</script>
+</body></html>

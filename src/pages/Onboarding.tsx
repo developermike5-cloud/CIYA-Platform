@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef} from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import InstallGuide from '../components/InstallGuide';
+import { WHATSAPP_URL } from './home/data';
 import { useNavigate } from 'react-router';
 import { Check, ArrowRight, ChevronLeft, Globe, Film, Palette, Zap, Briefcase, TrendingUp, Sparkles, User, MessageCircle, MapPin, Gift, Clock, ShoppingBag, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../firebase';
-import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp, collection, query, where, getDocs } from 'firebase/firestore';
-import LoginModal from '../components/LoginModal';
 import BrandingLogo from '../components/BrandingLogo';
 import CustomDropdown from '../components/CustomDropdown';
 import { safeStorage } from '../utils/safeStorage';
+import { NIGERIAN_STATES } from '../utils/nigerianStates';
 import { ALL_COUNTRIES } from '../utils/countries';
 
 type Pathway = 'A' | 'B' | 'C' | null;
@@ -18,7 +20,6 @@ let globalOnboardingSignInActive = false;
 export default function Onboarding() {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [pathway, setPathway] = useState<Pathway>(null);
   const [showCareWarningModal, setShowCareWarningModal] = useState(() => {
     try {
@@ -102,13 +103,57 @@ export default function Onboarding() {
 
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState('');
+  // Post-registration screens: congratulations -> login-details-sent -> app download.
+  // Persisted per browser tab (sessionStorage) so a refresh keeps the student on the same
+  // screen instead of bouncing them back to the registration form.
+  const readRegisteredState = (): { postInfo: { cohort: string; emailQueued: boolean }; studentEmail: string } | null => {
+    try {
+      const raw = window.sessionStorage.getItem('ciya_onboarding_registered');
+      const d = raw ? JSON.parse(raw) : null;
+      return d && d.postInfo ? d : null;
+    } catch {
+      return null;
+    }
+  };
+  const [postInfo, setPostRegistration] = useState<{ cohort: string; emailQueued: boolean } | null>(() => readRegisteredState()?.postInfo || null);
+  const [registeredEmail, setRegisteredEmail] = useState<string>(() => readRegisteredState()?.studentEmail || '');
   const [timeLeft, setTimeLeft] = useState('');
   const [creationTime, setCreationTime] = useState<number | null>(null);
   const [showPopupBlocked, setShowPopupBlocked] = useState(false);
 
+  // Draft persistence: students never lose progress on refresh or network loss.
+  const draftLoadedRef = useRef(false);
+  const registeredRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = safeStorage.getItem('ciya_onboarding_draft');
+      if (raw) {
+        const d = JSON.parse(raw);
+        const restored = (d && d.data) || {};
+        delete restored.email;
+        delete restored.password;
+        restored.isActivated = false;
+        setData((prev: typeof data) => ({ ...prev, ...restored }));
+        const s = Number(d && d.step);
+        if (Number.isFinite(s) && s >= 1 && s <= 10) setStep(s);
+        const p = d && d.pathway;
+        if (p === 'A' || p === 'B' || p === 'C') setPathway(p as Pathway);
+      }
+    } catch (e) {
+      console.warn('onboarding draft restore failed:', e);
+    }
+    draftLoadedRef.current = true;
+  }, []);
+  useEffect(() => {
+    if (!draftLoadedRef.current || registeredRef.current || step >= 11) return;
+    try {
+      safeStorage.setItem('ciya_onboarding_draft', JSON.stringify({ step, pathway, data: { ...data, email: '', password: '' }, savedAt: Date.now() }));
+    } catch (e) { /* storage unavailable */ }
+  }, [step, data]);
+
   // Onboarding Auth Choice Modal States
   const [showAuthChoiceModal, setShowAuthChoiceModal] = useState(false);
-  const [authChoiceTab, setAuthChoiceTab] = useState<'email' | 'google'>('google');
+  
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [showAuthPassword, setShowAuthPassword] = useState(false);
@@ -139,7 +184,22 @@ export default function Onboarding() {
     return () => unsub();
   }, [navigate]);
 
-  const nextStep = () => {
+  const canProceed = (s: number, d: Record<string, any>): boolean => {
+    switch (s) {
+      case 2: return !!d.intent;
+      case 3: return !!d.courseType;
+      case 4: return !!d.experience;
+      case 5: return !!d.pathwayExperience;
+      case 6: return !!d.goal;
+      case 7: return !!d.availability;
+      case 8: return !!d.learningTool;
+      case 9: return !!d.educationLevel;
+      default: return true;
+    }
+  };
+  const nextStep = (override?: Record<string, any>) => {
+    const check = override ? { ...data, ...override } : data;
+    if (!canProceed(step, check)) return;
     setFormError('');
     setStep(s => s + 1);
   };
@@ -148,38 +208,6 @@ export default function Onboarding() {
     setStep(s => Math.max(1, s - 1));
   };
 
-  const handleDirectLogin = () => {
-    setIsLoginOpen(true);
-  };
-
-  const handleGoogleOnboarding = async () => {
-    setLoading(true);
-    setFormError('');
-    try {
-      const provider = new GoogleAuthProvider();
-      if (provider && typeof (provider as any).setCustomParameters === 'function') {
-        (provider as any).setCustomParameters({ prompt: 'select_account' });
-      }
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      if (user) {
-        setData(d => ({
-          ...d,
-          email: user.email || '',
-          fullName: d.fullName || user.displayName || ''
-        }));
-      }
-    } catch (e: any) {
-      console.error("Google Onboarding Sign Up error:", e);
-      if (e.code === 'auth/popup-blocked' || e.message?.toLowerCase().includes('popup-blocked')) {
-        setShowPopupBlocked(true);
-      } else {
-        setFormError(e.message || 'Google authentication failed.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const selectData = (key: keyof typeof data, value: string | boolean) => {
     setData(prev => ({ ...prev, [key]: value }));
@@ -187,18 +215,18 @@ export default function Onboarding() {
 
   const handleIntent = (value: string) => {
     selectData('intent', value);
-    nextStep();
+    nextStep({ intent: value });
   };
 
   const handleExperience = (value: string) => {
     selectData('experience', value);
-    nextStep();
+    nextStep({ experience: value });
   };
 
   const handlePathwaySelect = (val: Pathway, label: string) => {
     setPathway(val);
     selectData('courseType', label);
-    nextStep();
+    nextStep({ courseType: label });
   };
 
   const intents = [
@@ -224,12 +252,13 @@ export default function Onboarding() {
 
   const validateForm = () => {
     setFormError('');
-    if (!data.fullName.trim()) { setFormError('Full Name is required.'); return false; }
+    if (!data.fullName.trim()) { setFormError('Full name is required.'); return false; }
     if (!data.gender) { setFormError('Gender is required.'); return false; }
-    if (!data.ageRange) { setFormError('Age Range is required.'); return false; }
-    if (!data.whatsapp.trim()) { setFormError('WhatsApp Number is required.'); return false; }
+    if (!data.ageRange) { setFormError('Age range is required.'); return false; }
+    if (!/^\d{11}$/.test(data.whatsapp.trim())) { setFormError('WhatsApp Number must be exactly 11 digits.'); return false; }
     if (!data.country) { setFormError('Country is required.'); return false; }
     if (!data.state.trim()) { setFormError('State/Region is required.'); return false; }
+    if (!data.email.trim() || !/^\S+@\S+\.\S+$/.test(data.email.trim())) { setFormError('Please enter a valid email address.'); return false; }
     return true;
   };
 
@@ -316,7 +345,6 @@ export default function Onboarding() {
     const finalActivated = autoApprovalEnabled ? true : false;
 
     setCreationTime(new Date().getTime());
-    const generatedAdminCode = `CIYA-${Math.floor(100000 + Math.random() * 900000)}`;
 
     await setDoc(docRef, {
       email: user.email,
@@ -331,8 +359,8 @@ export default function Onboarding() {
       availability: data.availability,
       learningTool: data.learningTool || '',
       educationLevel: data.educationLevel || '',
-      ageRange: data.ageRange || '',
-      fullName: data.fullName,
+      ageRange: '',
+      fullName: (user.email || '').split('@')[0] || 'CIYA Student',
       gender: data.gender,
       whatsapp: data.whatsapp,
       country: data.country || 'Nigeria',
@@ -342,7 +370,6 @@ export default function Onboarding() {
       isActivated: finalActivated,
       referralsCount: 0,
       approvalStatus: finalApprovalStatus,
-      adminCode: generatedAdminCode,
       isDashboardUnlocked: finalDashboardUnlocked,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -364,8 +391,8 @@ export default function Onboarding() {
         availability: data.availability,
         learningTool: data.learningTool || '',
         educationLevel: data.educationLevel || '',
-        ageRange: data.ageRange || '',
-        fullName: data.fullName,
+        ageRange: '',
+        fullName: (user.email || '').split('@')[0] || 'CIYA Student',
         gender: data.gender,
         whatsapp: data.whatsapp,
         country: data.country || 'Nigeria',
@@ -375,8 +402,7 @@ export default function Onboarding() {
         isActivated: finalActivated,
         referralsCount: 0,
         approvalStatus: finalApprovalStatus,
-        adminCode: generatedAdminCode,
-        isDashboardUnlocked: finalDashboardUnlocked,
+          isDashboardUnlocked: finalDashboardUnlocked,
         cohort: activeCohort
       };
 
@@ -387,6 +413,8 @@ export default function Onboarding() {
       }));
       safeStorage.setItem('ciya_cached_profile', JSON.stringify(freshProfile));
       safeStorage.setItem('ciya_cached_profile_time', Date.now().toString());
+      safeStorage.removeItem('ciya_onboarding_draft');
+      registeredRef.current = true;
     } catch (cacheErr) {
       console.warn("Could not seed safeStorage on onboarding completion:", cacheErr);
     }
@@ -417,50 +445,73 @@ export default function Onboarding() {
     if (!validateForm()) return;
     if (globalOnboardingSignInActive) return;
 
-    // If already logged in, directly save profile!
-    if (auth.currentUser) {
-      setLoading(true);
-      try {
-        await handleRegisterSuccess(auth.currentUser);
-      } catch (e: any) {
-        setFormError(e.message || 'Error saving student profile.');
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
-    // Otherwise, open the Auth Choice Modal so student chooses Google or Email/Password!
-    setShowAuthChoiceModal(true);
-    setAuthModalError('');
-    if (data.email) setAuthEmail(data.email);
-  };
-
-  const handleOnboardingGoogleAuth = async () => {
-    if (globalOnboardingSignInActive) return;
     setLoading(true);
-    setAuthModalError('');
+    setFormError('');
     try {
-      globalOnboardingSignInActive = true;
-      const provider = new GoogleAuthProvider();
-      if (provider && typeof (provider as any).setCustomParameters === 'function') {
-        (provider as any).setCustomParameters({ prompt: 'select_account' });
+      // A fresh registration always creates a brand-new account, so an existing
+      // session is signed out first.
+      if (auth.currentUser) {
+        try { await signOut(auth); } catch (sErr) { console.warn("Sign out before registration failed:", sErr); }
       }
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      if (!user) throw new Error('Google authentication failed.');
-      setShowAuthChoiceModal(false);
-      await handleRegisterSuccess(user);
-    } catch (e: any) {
-      console.error(e);
-      if (e.code === 'auth/popup-blocked' || e.message?.toLowerCase().includes('popup-blocked')) {
-        setShowPopupBlocked(true);
-        setAuthModalError('Popups blocked. Please allow popups or use Email & Password below.');
+
+      // Recommended path uses the same client-side rules as before
+      let recommendedPath = '';
+      if (pathway === 'A') {
+        if (data.experience.includes('Intermediate') || data.experience.includes('tried')) {
+          recommendedPath = 'Professional Conversion Page Builder';
+        } else if (data.experience.includes('expert')) {
+          recommendedPath = 'Conversion Funnel Agency Masterclass';
+        } else {
+          recommendedPath = 'Landing Page Foundations';
+        }
+      } else if (pathway === 'C') {
+        if (data.experience.includes('Intermediate') || data.experience.includes('tried')) {
+          recommendedPath = 'Professional Portfolio Builder';
+        } else if (data.experience.includes('expert')) {
+          recommendedPath = 'Portfolio Agency Masterclass';
+        } else {
+          recommendedPath = 'Portfolio Website Foundations';
+        }
       } else {
-        setAuthModalError(e.message || 'Google authentication failed.');
+        if (data.experience.includes('Intermediate') || data.experience.includes('tried')) {
+          recommendedPath = 'Professional Store Builder';
+        } else if (data.experience.includes('expert')) {
+          recommendedPath = 'E-Commerce Agency Growth Masterclass';
+        } else {
+          recommendedPath = 'E-commerce Essentials';
+        }
       }
+      setData(d => ({ ...d, recommendedPath }));
+
+      // The account is created server-side: email + a temporary password that
+      // only arrives by email, plus the student's unique CIYA access code.
+      const res = await fetch('/.netlify/functions/onboarding-create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, pathway, recommendedPath })
+      });
+      const payload: any = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 403) {
+          setFormError('Registration is closed right now. Please check back when the next cohort opens.');
+        } else if (res.status === 409) {
+          setFormError('An account already exists with this email address. Please log in instead.');
+        } else {
+          setFormError(payload?.detail || 'Registration failed. Please check your internet connection and try again.');
+        }
+        return;
+      }
+      const regInfo = { cohort: payload?.cohort || '', emailQueued: !!payload?.emailQueued };
+      setPostRegistration(regInfo);
+      setRegisteredEmail(data.email || '');
+      try {
+        window.sessionStorage.setItem('ciya_onboarding_registered', JSON.stringify({ postInfo: regInfo, studentEmail: data.email || '', savedAt: Date.now() }));
+        window.sessionStorage.setItem('ciya_onboarding_stage', 'congrats');
+      } catch (e) { /* storage unavailable */ }
+    } catch (e: any) {
+      console.error("Onboarding registration failed:", e);
+      setFormError(e.message || 'Registration failed. Please check your internet connection and try again.');
     } finally {
-      globalOnboardingSignInActive = false;
       setLoading(false);
     }
   };
@@ -495,9 +546,10 @@ export default function Onboarding() {
       }
 
       if (user) {
-        if (data.fullName && (!user.displayName || user.displayName !== data.fullName)) {
+        const derivedName = (user.email || '').split('@')[0] || 'CIYA Student';
+        if (!user.displayName || user.displayName !== derivedName) {
           try {
-            await updateProfile(user, { displayName: data.fullName });
+            await updateProfile(user, { displayName: derivedName });
           } catch (pErr) {
             console.warn("Could not update display name:", pErr);
           }
@@ -544,6 +596,16 @@ export default function Onboarding() {
       return () => clearInterval(interval);
     }
   }, [step, data.isActivated, creationTime]);
+
+  if (postInfo) {
+    return (
+      <OnboardingComplete
+        cohort={postInfo.cohort}
+        emailQueued={postInfo.emailQueued}
+        studentEmail={data.email || registeredEmail}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans flex flex-col items-center relative overflow-x-hidden selection:bg-teal-500/30 selection:text-teal-200">
@@ -624,7 +686,11 @@ export default function Onboarding() {
         </div>
         <div className="w-24 flex justify-end">
           {step > 1 && step < 10 && (
-            <button onClick={nextStep} className="flex items-center gap-2 text-slate-400 hover:text-slate-100 transition-colors text-sm font-semibold bg-transparent border-0 cursor-pointer">
+            <button
+              onClick={nextStep}
+              disabled={!canProceed(step, data)}
+              className="flex items-center gap-2 text-slate-400 hover:text-slate-100 disabled:text-slate-700 disabled:hover:text-slate-700 disabled:cursor-not-allowed transition-colors text-sm font-semibold bg-transparent border-0 cursor-pointer"
+            >
               Next <ArrowRight className="w-4 h-4" />
             </button>
           )}
@@ -683,9 +749,6 @@ export default function Onboarding() {
                   className="px-8 py-4 bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 font-black rounded-full shadow-lg hover:-translate-y-1 hover:shadow-teal-500/20 transition-all text-lg flex items-center justify-center gap-2 mx-auto cursor-pointer border-0 uppercase tracking-wide"
                 >
                   Start My Journey <ArrowRight className="w-5 h-5" />
-                </button>
-                <button onClick={handleDirectLogin} className="text-slate-400 hover:text-teal-400 transition-colors text-xs font-bold underline bg-transparent border-0 cursor-pointer">
-                  Already registered? Login directly here
                 </button>
               </div>
             </motion.div>
@@ -765,7 +828,7 @@ export default function Onboarding() {
                 ].map((opt, i) => (
                   <button 
                     key={i} 
-                    onClick={() => { selectData('goal', opt); nextStep(); }} 
+                    onClick={() => { selectData('goal', opt); nextStep({ goal: opt }); }} 
                     className="w-full p-5 rounded-2xl border-2 border-slate-800 hover:border-teal-400 hover:bg-teal-950/20 bg-slate-900/60 text-slate-300 hover:text-teal-200 transition-all font-black text-lg cursor-pointer"
                   >
                     {opt}
@@ -787,7 +850,7 @@ export default function Onboarding() {
                 ].map((opt, i) => (
                   <button 
                     key={i} 
-                    onClick={() => { selectData('availability', opt); nextStep(); }} 
+                    onClick={() => { selectData('availability', opt); nextStep({ availability: opt }); }} 
                     className="w-full p-5 rounded-2xl border-2 border-slate-800 hover:border-teal-400 hover:bg-teal-950/20 bg-slate-900/60 text-slate-300 hover:text-teal-200 transition-all font-black text-lg cursor-pointer"
                   >
                     {opt}
@@ -807,7 +870,7 @@ export default function Onboarding() {
                 ].map((opt, i) => (
                   <button 
                     key={i} 
-                    onClick={() => { selectData('learningTool', opt.label); nextStep(); }} 
+                    onClick={() => { selectData('learningTool', opt.label); nextStep({ learningTool: opt.label }); }} 
                     className={`w-full p-5 rounded-2xl border-2 text-left flex items-center justify-between transition-all font-black text-lg cursor-pointer ${data.learningTool === opt.label ? 'border-teal-400 bg-teal-950/20 text-teal-300' : 'border-slate-800 hover:border-teal-400 bg-slate-900/60 text-slate-300'}`}
                   >
                     <div>
@@ -834,7 +897,7 @@ export default function Onboarding() {
                 ].map((opt, i) => (
                   <button 
                     key={i} 
-                    onClick={() => { selectData('educationLevel', opt); nextStep(); }} 
+                    onClick={() => { selectData('educationLevel', opt); nextStep({ educationLevel: opt }); }} 
                     className={`w-full p-5 rounded-2xl border-2 text-center transition-all font-black text-lg cursor-pointer ${data.educationLevel === opt ? 'border-teal-400 bg-teal-950/20 text-teal-300' : 'border-slate-800 hover:border-teal-400 bg-slate-900/60 text-slate-300'}`}
                   >
                     {opt}
@@ -868,22 +931,8 @@ export default function Onboarding() {
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">Full Name *</label>
                   <div className="relative">
                     <User className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                    <input type="text" value={data.fullName} onChange={e => selectData('fullName', e.target.value)} className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" placeholder="John Doe" />
+                    <input type="text" value={data.fullName} onChange={e => selectData('fullName', e.target.value)} className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" placeholder="Your full name" />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">Gender *</label>
-                  <CustomDropdown
-                    value={data.gender}
-                    onChange={val => selectData('gender', val)}
-                    options={[
-                      { label: 'Select Gender', value: '' },
-                      { label: 'Male', value: 'Male' },
-                      { label: 'Female', value: 'Female' }
-                    ]}
-                    theme="dark"
-                    className="w-full"
-                  />
                 </div>
                 <div>
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">Age Range *</label>
@@ -902,10 +951,24 @@ export default function Onboarding() {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">Gender *</label>
+                  <CustomDropdown
+                    value={data.gender}
+                    onChange={val => selectData('gender', val)}
+                    options={[
+                      { label: 'Select Gender', value: '' },
+                      { label: 'Male', value: 'Male' },
+                      { label: 'Female', value: 'Female' }
+                    ]}
+                    theme="dark"
+                    className="w-full"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">WhatsApp Number *</label>
                   <div className="relative">
                     <MessageCircle className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                    <input type="tel" value={data.whatsapp} onChange={e => selectData('whatsapp', e.target.value)} className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" placeholder="+234..." />
+                    <input type="tel" inputMode="numeric" maxLength={11} value={data.whatsapp} onChange={e => selectData('whatsapp', e.target.value.replace(/\D/g, '').slice(0, 11))} className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" placeholder="08012345678" />
                   </div>
                 </div>
                 <div>
@@ -923,32 +986,26 @@ export default function Onboarding() {
                 </div>
                 <div>
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">State / Region *</label>
-                  {data.country && COUNTRY_STATES[data.country] ? (
-                    <CustomDropdown
-                      value={data.state}
-                      onChange={val => selectData('state', val)}
-                      options={[
-                        { label: 'Select State', value: '' },
-                        ...COUNTRY_STATES[data.country].map(s => ({ label: s, value: s }))
-                      ]}
-                      theme="dark"
-                      className="w-full"
-                    />
-                  ) : (
-                    <div className="relative">
-                      <MapPin className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                      <input 
-                        type="text" 
-                        value={data.state} 
-                        onChange={e => selectData('state', e.target.value)} 
-                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" 
-                        placeholder="Type State/Region..." 
-                      />
-                    </div>
-                  )}
+                  <CustomDropdown
+                    value={data.state}
+                    onChange={val => selectData('state', val)}
+                    options={[
+                      { label: 'Select State', value: '' },
+                      ...NIGERIAN_STATES.map(s => ({ label: s, value: s }))
+                    ]}
+                    theme="dark"
+                    className="w-full"
+                  />
                 </div>
               </div>
 
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-1.5">Email Address *</label>
+                  <div className="relative">
+                    <Mail className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input type="email" value={data.email || auth.currentUser?.email || ''} onChange={e => selectData('email', e.target.value)} className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-800 bg-slate-950 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all text-slate-100 placeholder:text-slate-600 font-bold" placeholder="you@example.com" />
+                  </div>
+                </div>
               <div className="mt-6 space-y-4">
                 <button 
                   onClick={doAuthAndSave} 
@@ -986,7 +1043,7 @@ export default function Onboarding() {
                 
                 <div className="text-slate-300 text-lg md:text-xl font-semibold mb-8 leading-relaxed max-w-xl mx-auto">
                   <p>
-                    Congratulations, <strong className="text-teal-400 font-extrabold">{data.fullName ? data.fullName.split(' ')[0] : 'Student'}</strong>! Your student profile has been successfully registered.
+                    Congratulations, <strong className="text-teal-400 font-extrabold">{(auth.currentUser?.email || 'Student').split('@')[0]}</strong>! Your student profile has been successfully registered.
                   </p>
                   <p className="text-base text-slate-400 mt-4 font-normal">
                     You can now proceed to your student dashboard to view your profile status and access learning modules.
@@ -1061,34 +1118,8 @@ export default function Onboarding() {
             {/* Header */}
             <div className="text-center mb-5 space-y-1 flex flex-col items-center">
               <BrandingLogo size="sm" className="mb-2" />
-              <h3 className="text-2xl font-black text-white tracking-tight">Select Sign-Up Method</h3>
-              <p className="text-xs text-slate-400 font-semibold">Choose how you would like to authenticate and complete your student registration.</p>
-            </div>
-
-            {/* Method Tabs */}
-            <div className="flex bg-slate-950/80 p-1 rounded-2xl border border-slate-800 mb-5">
-              <button
-                type="button"
-                onClick={() => { setAuthChoiceTab('google'); setAuthModalError(''); }}
-                className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                  authChoiceTab === 'google'
-                    ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
-                }`}
-              >
-                Google Auth (Fast)
-              </button>
-              <button
-                type="button"
-                onClick={() => { setAuthChoiceTab('email'); setAuthModalError(''); }}
-                className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                  authChoiceTab === 'email'
-                    ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
-                }`}
-              >
-                Email & Password
-              </button>
+              <h3 className="text-2xl font-black text-white tracking-tight">Create Your Login</h3>
+              <p className="text-xs text-slate-400 font-semibold">Set up the email and password you will use to sign in to your CIYA dashboard and mobile app.</p>
             </div>
 
             {authModalError && (
@@ -1097,32 +1128,7 @@ export default function Onboarding() {
               </div>
             )}
 
-            {/* TAB: GOOGLE AUTH (FIRST) */}
-            {authChoiceTab === 'google' && (
-              <div className="space-y-4 py-2">
-                <p className="text-xs text-slate-300 leading-relaxed text-center font-medium">
-                  Use your Google account for instant 1-click authentication and student dashboard activation.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={handleOnboardingGoogleAuth}
-                  disabled={loading}
-                  className="w-full py-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs transition-all shadow-lg flex items-center justify-center gap-3 cursor-pointer border-0 uppercase tracking-wider disabled:opacity-60 hover:scale-[1.01] active:scale-[0.99]"
-                >
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                    <path fill="#EA4335" d="M12 5.04c1.64 0 3.11.56 4.27 1.67l3.19-3.19C17.51 1.7 14.99 1 12 1 7.35 1 3.4 3.65 1.5 7.5l3.79 2.94C6.18 7.37 8.86 5.04 12 5.04z" />
-                    <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.44c-.28 1.48-1.12 2.73-2.38 3.58l3.71 2.88c2.17-2 3.42-4.94 3.42-8.61z" />
-                    <path fill="#FBBC05" d="M5.29 14.83a7.19 7.19 0 0 1 0-4.57L1.5 7.32a11.95 11.95 0 0 0 0 10.37l3.79-2.86z" />
-                    <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.92l-3.71-2.88c-1.03.69-2.35 1.1-4.25 1.1-3.14 0-5.82-2.33-6.71-5.46L1.5 16.29C3.4 20.15 7.35 23 12 23z" />
-                  </svg>
-                  <span>{loading ? 'Connecting Google...' : 'Sign Up with Google (Recommended)'}</span>
-                </button>
-              </div>
-            )}
-
             {/* TAB: EMAIL & PASSWORD (SECOND) */}
-            {authChoiceTab === 'email' && (
               <form onSubmit={handleOnboardingEmailAuth} className="space-y-4">
                 {/* STERN WARNING NOTICE */}
                 <div className="p-3.5 bg-amber-500/10 border border-amber-500/40 rounded-2xl text-amber-300 text-xs leading-relaxed font-bold flex items-start gap-2.5">
@@ -1183,12 +1189,121 @@ export default function Onboarding() {
                   )}
                 </button>
               </form>
-            )}
+
           </motion.div>
         </div>
       )}
 
-      <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
+    </div>
+  );
+}
+
+function OnboardingComplete({ cohort, emailQueued, studentEmail }: { cohort: string; emailQueued: boolean; studentEmail: string }) {
+  const [stage, setStage] = useState<'congrats' | 'download'>(() => {
+    try {
+      return window.sessionStorage.getItem('ciya_onboarding_stage') === 'download' ? 'download' : 'congrats';
+    } catch {
+      return 'congrats';
+    }
+  });
+  // Keep the current screen across refreshes within this tab
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('ciya_onboarding_stage', stage);
+    } catch (e) { /* storage unavailable */ }
+  }, [stage]);
+  const CONFETTI = ['#fbbf24', '#2dd4bf', '#818cf8', '#34d399', '#f472b6', '#facc15'];
+  const pieces = Array.from({ length: 14 }, (_, i) => ({
+    left: 4 + ((i * 37) % 93),
+    delay: (i * 0.45) % 3.2,
+    dur: 3.4 + ((i * 13) % 22) / 10,
+    size: 7 + ((i * 7) % 6),
+    color: CONFETTI[i % CONFETTI.length],
+    round: i % 3 === 0,
+  }));
+
+  if (stage === 'download') {
+    return (
+      <div className="min-h-screen bg-teal-950 px-4 py-8">
+        <div className="max-w-5xl mx-auto">
+          <button
+            type="button"
+            onClick={() => setStage('congrats')}
+            className="mb-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-teal-900/60 hover:bg-teal-800 border border-teal-700 text-teal-100 text-sm font-black cursor-pointer transition-all"
+          >
+            &larr; Back
+          </button>
+          <InstallGuide
+            whatsappHref={WHATSAPP_URL}
+            whatsappLabel="💬 Join the CIYA Community on WhatsApp"
+            footerNote={
+              <span>
+                <b className="text-amber-400">Your login details are ready.</b> We've sent them to{' '}
+                <span className="text-white font-bold">{studentEmail || 'your email address'}</span>.
+                {emailQueued
+                  ? ' Check your inbox (and your spam folder) for your login email, temporary password, and your unique CIYA access code. After installing, open the app and log in with them.'
+                  : ' They are being delivered to your inbox right now — check your spam folder too if you do not see them in a moment. After installing, open the app and log in with your email and temporary password.'}
+              </span>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-teal-950 relative overflow-hidden flex items-center justify-center px-4 py-10">
+      <style>{`
+        @keyframes oc-fall { 0% { transform: translateY(-8vh) rotate(0deg); opacity: 0; } 8% { opacity: 1; } 100% { transform: translateY(108vh) rotate(540deg); opacity: .9; } }
+        @keyframes oc-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+        @keyframes oc-ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
+        .oc-confetti { position: absolute; top: -5vh; animation-name: oc-fall; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+        .oc-pop { animation: oc-pop 1.6s ease-in-out infinite; }
+        .oc-ring { position: absolute; inset: 0; border-radius: 9999px; border: 3px solid rgba(251,191,36,.6); animation: oc-ring 2.2s ease-out infinite; }
+      `}</style>
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        {pieces.map((p, i) => (
+          <span
+            key={i}
+            className="oc-confetti"
+            style={{
+              left: `${p.left}%`,
+              width: `${p.size}px`,
+              height: `${p.round ? p.size : p.size * 2.2}px`,
+              background: p.color,
+              borderRadius: p.round ? '9999px' : '2px',
+              animationDelay: `${p.delay}s`,
+              animationDuration: `${p.dur}s`,
+              opacity: 0.85,
+            }}
+          />
+        ))}
+      </div>
+      <div className="relative w-full max-w-md bg-teal-900/50 backdrop-blur rounded-3xl shadow-2xl border border-teal-800 p-8 text-center space-y-6">
+        {stage === 'congrats' && (
+          <>
+            <div className="relative mx-auto w-24 h-24">
+              <span className="oc-ring" aria-hidden="true" />
+              <span className="oc-ring" style={{ animationDelay: '1.1s' }} aria-hidden="true" />
+              <div className="oc-pop relative mx-auto w-24 h-24 bg-amber-400 text-teal-950 rounded-full flex items-center justify-center text-5xl shadow-[0_0_0_10px_rgba(251,191,36,0.15),0_0_44px_rgba(251,191,36,0.45)]">🎉</div>
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-3xl font-black text-white tracking-tight">Congratulations!</h1>
+              <p className="text-teal-100 text-sm leading-relaxed font-semibold">
+                Your registration was successful. You are officially registered for{' '}
+                <span className="font-black text-amber-400">{cohort || 'the upcoming cohort'}</span>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStage('download')}
+              className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-2xl transition-all active:scale-95 cursor-pointer"
+            >
+              Continue
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -1202,16 +1317,8 @@ function OnboardingSubmissionDetails({ data }: { data: any }) {
       <div className="space-y-4 text-xs md:text-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <span className="text-slate-450 block text-[10px] uppercase font-bold">Full Name</span>
-            <span className="text-slate-100 font-semibold">{data.fullName || '-'}</span>
-          </div>
-          <div>
             <span className="text-slate-450 block text-[10px] uppercase font-bold">Gender</span>
             <span className="text-slate-100 font-semibold">{data.gender || '-'}</span>
-          </div>
-          <div>
-            <span className="text-slate-450 block text-[10px] uppercase font-bold">Age Range</span>
-            <span className="text-slate-100 font-semibold">{data.ageRange || '-'}</span>
           </div>
           <div>
             <span className="text-slate-450 block text-[10px] uppercase font-bold">Education Level</span>
@@ -1260,7 +1367,7 @@ function OnboardingSubmissionDetails({ data }: { data: any }) {
           </div>
           {data.intent && (
             <div>
-              <span className="text-slate-450 block text-[10px] uppercase font-bold">What are you building CIYA Academy for?</span>
+              <span className="text-slate-450 block text-[10px] uppercase font-bold">What are you building CIY Academy for?</span>
               <p className="text-slate-300 italic mt-0.5 leading-relaxed bg-slate-950/60 p-3 border border-slate-800/60 rounded-xl">{data.intent}</p>
             </div>
           )}
@@ -1280,18 +1387,18 @@ function OnboardingSubmissionDetails({ data }: { data: any }) {
   );
 }
 
-function PathwayA({ data, setData, onNext }: { data: any, setData: any, onNext: () => void }) {
+function PathwayA({ data, setData, onNext }: { data: any, setData: any, onNext: (override?: Record<string, any>) => void }) {
   const [subStep, setSubStep] = useState(1);
   const q1 = [
-    { title: 'SaaS & Tech Landing Pages', meaning: 'Clean, high-tech landing pages built specifically to launch products, software, or mobile applications.', uses: 'Product walkthroughs, app feature showcases, waitlist registrations.', businesses: 'SaaS startups, software developers, technical founders.', src: 'https://player.cloudinary.com/embed/?cloud_name=di4dlnd5x&public_id=a79c48c3e64b87dd05785e11a7bbfd24_xtpnvp' },
-    { title: 'Local Business Funnels', meaning: 'High-converting sales funnels designed for local services, coaching, or webinar event registration.', uses: 'Lead generation, local client list building, selling services.', businesses: 'Course creators, real estate agents, consultants, consulting partners.', src: 'https://player.cloudinary.com/embed/?cloud_name=di4dlnd5x&public_id=e354a38f14d9cf824f2b4a73a11ad45c_t4_qvqj5r' },
+    { title: 'SaaS & Tech Landing Pages', meaning: 'Clean, high-tech landing pages built specifically to launch products, software, or mobile applications.', uses: 'Product walkthroughs, app feature showcases, waitlist registrations.', businesses: 'SaaS startups, software developers, technical founders.', src: 'https://player.cloudinary.com/embed/?cloud_name=qgvszym1&public_id=a79c48c3e64b87dd05785e11a7bbfd24_xtpnvp' },
+    { title: 'Local Business Funnels', meaning: 'High-converting sales funnels designed for local services, coaching, or webinar event registration.', uses: 'Lead generation, local client list building, selling services.', businesses: 'Course creators, real estate agents, consultants, consulting partners.', src: 'https://player.cloudinary.com/embed/?cloud_name=qgvszym1&public_id=e354a38f14d9cf824f2b4a73a11ad45c_t4_qvqj5r' },
   ];
   const q2 = ['To build for my own business', 'To get clients and make money', 'To stop paying developers'];
   const q3 = ['Never', 'Only with Canva/Wix', 'I tried coding before', 'I already build websites manually'];
 
   const clickQ1 = (val: string) => { setData((p:any) => ({...p, pathwaySelection: val})); setSubStep(2); };
   const clickQ2 = (val: string) => { setData((p:any) => ({...p, pathwayReason: val})); setSubStep(3); };
-  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext(); };
+  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext({ pathwayExperience: val }); };
 
   return <PathwayFlow step={subStep} mediaType="video"
     title1="What type of landing page would you love to create?" opts1={q1} click1={clickQ1}
@@ -1300,18 +1407,18 @@ function PathwayA({ data, setData, onNext }: { data: any, setData: any, onNext: 
   />;
 }
 
-function PathwayB({ data, setData, onNext }: { data: any, setData: any, onNext: () => void }) {
+function PathwayB({ data, setData, onNext }: { data: any, setData: any, onNext: (override?: Record<string, any>) => void }) {
   const [subStep, setSubStep] = useState(1);
   const q1 = [
-    { title: 'WhatsApp Automated Stores', meaning: 'Responsive digital storefronts integrated with instant WhatsApp order forwarding.', uses: 'Accepting local orders, listing standard item menus, instant buyer alerts.', businesses: 'Instagram clothing brands, local bakeries, dropshipping shops.', src: 'https://player.cloudinary.com/embed/?cloud_name=di4dlnd5x&public_id=5b233e180530fcf94134bfed78e2c49d_720w_gqclim' },
-    { title: 'Full Checkout Digital Catalogs', meaning: 'Structured online catalogs displaying physical or digital downloadable products with secure card gateways.', uses: 'Credit card payments (Paystack/Flutterwave), automated file delivery, wholesale orders.', businesses: 'Ebook authors, creative designers, fashion boutiques, manufacturers.', src: 'https://player.cloudinary.com/embed/?cloud_name=di4dlnd5x&public_id=5b233e180530fcf94134bfed78e2c49d_720w_gqclim' },
+    { title: 'WhatsApp Automated Stores', meaning: 'Responsive digital storefronts integrated with instant WhatsApp order forwarding.', uses: 'Accepting local orders, listing standard item menus, instant buyer alerts.', businesses: 'Instagram clothing brands, local bakeries, dropshipping shops.', src: 'https://player.cloudinary.com/embed/?cloud_name=qgvszym1&public_id=5b233e180530fcf94134bfed78e2c49d_720w_gqclim' },
+    { title: 'Full Checkout Digital Catalogs', meaning: 'Structured online catalogs displaying physical or digital downloadable products with secure card gateways.', uses: 'Credit card payments (Paystack/Flutterwave), automated file delivery, wholesale orders.', businesses: 'Ebook authors, creative designers, fashion boutiques, manufacturers.', src: 'https://player.cloudinary.com/embed/?cloud_name=qgvszym1&public_id=5b233e180530fcf94134bfed78e2c49d_720w_gqclim' },
   ];
   const q2 = ['To build for my own business', 'To get clients and make money', 'To stop paying developers'];
   const q3 = ['Never', 'Only with Canva/Wix', 'I tried coding before', 'I already build websites manually'];
 
   const clickQ1 = (val: string) => { setData((p:any) => ({...p, pathwaySelection: val})); setSubStep(2); };
   const clickQ2 = (val: string) => { setData((p:any) => ({...p, pathwayReason: val})); setSubStep(3); };
-  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext(); };
+  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext({ pathwayExperience: val }); };
 
   return <PathwayFlow step={subStep} mediaType="video"
     title1="What type of e-commerce store would you love to create?" opts1={q1} click1={clickQ1}
@@ -1320,18 +1427,18 @@ function PathwayB({ data, setData, onNext }: { data: any, setData: any, onNext: 
   />;
 }
 
-function PathwayC({ data, setData, onNext }: { data: any, setData: any, onNext: () => void }) {
+function PathwayC({ data, setData, onNext }: { data: any, setData: any, onNext: (override?: Record<string, any>) => void }) {
   const [subStep, setSubStep] = useState(1);
   const q1 = [
-    { title: 'Personal Developer Portfolio', meaning: 'Clean, professional portfolios designed to showcase developer projects, coding skills, and tech stacks.', uses: 'Tech job applications, engineering networking, code repository links.', businesses: 'Software engineers, frontend developers, tech job seekers.', src: 'https://player.cloudinary.com/embed/?cloud_name=di4dlnd5x&public_id=a79c48c3e64b87dd05785e11a7bbfd24_xtpnvp' },
-    { title: 'Creative & Freelancer Portfolio', meaning: 'Visually striking, media-rich websites designed to display creative projects, design case studies, and client reviews.', uses: 'Showcasing designer projects, copywriting samples, freelance client acquisition.', businesses: 'UI/UX designers, photographers, writers, consultants, agency freelancers.', src: 'https://res.cloudinary.com/di4dlnd5x/video/upload/v1779113179/704f7970e09360476c34e5b8dd6a1239_720w_hkdauz.webm' }
+    { title: 'Personal Developer Portfolio', meaning: 'Clean, professional portfolios designed to showcase developer projects, coding skills, and tech stacks.', uses: 'Tech job applications, engineering networking, code repository links.', businesses: 'Software engineers, frontend developers, tech job seekers.', src: 'https://player.cloudinary.com/embed/?cloud_name=qgvszym1&public_id=a79c48c3e64b87dd05785e11a7bbfd24_xtpnvp' },
+    { title: 'Creative & Freelancer Portfolio', meaning: 'Visually striking, media-rich websites designed to display creative projects, design case studies, and client reviews.', uses: 'Showcasing designer projects, copywriting samples, freelance client acquisition.', businesses: 'UI/UX designers, photographers, writers, consultants, agency freelancers.', src: 'https://res.cloudinary.com/qgvszym1/video/upload/704f7970e09360476c34e5b8dd6a1239_720w_hkdauz.webm' }
   ];
   const q2 = ['To showcase my skills to land a tech role', 'To find high-paying freelance clients', 'To establish a strong professional brand online'];
   const q3 = ['Never', 'Only with Canva/Wix', 'I tried coding before', 'I already build websites manually'];
 
   const clickQ1 = (val: string) => { setData((p:any) => ({...p, pathwaySelection: val})); setSubStep(2); };
   const clickQ2 = (val: string) => { setData((p:any) => ({...p, pathwayReason: val})); setSubStep(3); };
-  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext(); };
+  const clickQ3 = (val: string) => { setData((p:any) => ({...p, pathwayExperience: val})); onNext({ pathwayExperience: val }); };
 
   return <PathwayFlow step={subStep} mediaType="video"
     title1="What type of portfolio website would you love to create?" opts1={q1} click1={clickQ1}

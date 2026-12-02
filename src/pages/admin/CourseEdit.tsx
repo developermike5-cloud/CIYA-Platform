@@ -4,6 +4,7 @@ import { Course, CourseDay, CourseVideo } from '../../types';
 import CustomDropdown from '../../components/CustomDropdown';
 import { ArrowLeft, Save, Sparkles, AlertCircle, Plus, Trash2, HelpCircle } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { showCiyaToast } from '../../components/CiyaToast';
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string, defaultSubskills: string[], defaultSkillPaths: string[] }> = {
   web: {
@@ -84,11 +85,12 @@ function Badge({ text, color, bg }: { text: string, color: string, bg: string })
   return <span style={{ background: bg, color, fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 99, display: "inline-block" }}>{text}</span>;
 }
 
-function TierBadge({ tier }: { tier: string }) {
+function TierBadge({ tier, price }: { tier: string, price?: number }) {
+  const paid = Number(price) > 0 ? ` · ₦${Number(price).toLocaleString()}` : ' · price not set';
   const m: Record<string, [string, string, string]> = {
     beginner: ["#0d9488", "#ccfbf1", "Beginner · Free"],
-    advanced: ["#7c3aed", "#ede9fe", "Advanced · ₦15k"],
-    masterclass: ["#d97706", "#fef3c7", "Masterclass · ₦30k"]
+    advanced: ["#7c3aed", "#ede9fe", `Advanced${paid}`],
+    masterclass: ["#d97706", "#fef3c7", `Masterclass${paid}`]
   };
   const [c, b, t] = m[tier] || ["#64748b", "#f1f5f9", tier];
   return <Badge text={t} color={c} bg={b} />;
@@ -310,7 +312,7 @@ function CheckEditor({ check, checkType, onChange, onTypeChange }: CheckEditorPr
 
   const handleImport = (replace: boolean) => {
     if (currentParsed.length === 0) {
-      alert("No valid check questions could be parsed from the pasted text. Please verify the format guidelines!");
+      showCiyaToast("No valid check questions could be parsed from the pasted text. Please verify the format guidelines!");
       return;
     }
     const updated = replace ? currentParsed : [...items.filter(it => it.question || it.statement || it.headline), ...currentParsed];
@@ -746,7 +748,7 @@ export default function CourseEdit() {
       return copy;
     });
 
-    alert("🎉 Existing lesson details successfully imported! Don't forget to click 'Save & Update Lesson' to write these changes permanently.");
+    showCiyaToast("🎉 Existing lesson details successfully imported! Don't forget to click 'Save & Update Lesson' to write these changes permanently.");
   };
 
   const [aiLoading, setAiLoading] = useState<Record<string, boolean>>({});
@@ -756,7 +758,7 @@ export default function CourseEdit() {
   const generateWithAi = async (dayIdx: number, videoIndex: number, videoObj: CourseVideo) => {
     const videoUrl = videoObj.video_url || videoObj.url;
     if (!videoUrl) {
-      alert("Please enter a valid Lesson Video URL first!");
+      showCiyaToast("Please enter a valid Lesson Video URL first!");
       return;
     }
 
@@ -786,7 +788,7 @@ export default function CourseEdit() {
       const data = await response.json();
       
       if (data.error) {
-        alert(data.error);
+        showCiyaToast(data.error);
         return;
       }
 
@@ -813,7 +815,7 @@ export default function CourseEdit() {
 
     } catch (err: any) {
       console.error(err);
-      alert("AI Generation failed: " + err.message);
+      showCiyaToast("AI Generation failed: " + err.message);
     } finally {
       setAiLoading(prev => ({ ...prev, [videoIdKey]: false }));
     }
@@ -1410,6 +1412,7 @@ export default function CourseEdit() {
                 )}
               </div>
             </div>
+            {!(form.tier === 'advanced' || form.tier === 'masterclass') && (
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Course Duration Mode *</label>
               <CustomDropdown
@@ -1422,6 +1425,21 @@ export default function CourseEdit() {
                 className="w-full"
               />
             </div>
+            )}
+            {(form.tier === 'advanced' || form.tier === 'masterclass') && (
+            <div>
+              <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Course Price (₦) *</label>
+              <input
+                type="number"
+                min={0}
+                className="w-full bg-indigo-50 text-slate-950 border border-indigo-200 rounded-xl p-3 focus:ring-1 focus:ring-indigo-500 outline-none text-sm font-bold"
+                placeholder="e.g. 15000"
+                value={form.price ?? 0}
+                onChange={e => setField("price", e.target.value === '' ? 0 : Number(e.target.value))}
+              />
+              <p className="text-[10px] text-slate-400 font-semibold mt-1">This is the price students pay for this course.</p>
+            </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1431,12 +1449,12 @@ export default function CourseEdit() {
                 value={form.tier || "beginner"}
                 options={[
                   { label: 'Beginner (Free)', value: 'beginner' },
-                  { label: 'Advanced (₦15,000)', value: 'advanced' },
-                  { label: 'Masterclass (₦30,000)', value: 'masterclass' }
+                  { label: 'Advanced', value: 'advanced' },
+                  { label: 'Masterclass', value: 'masterclass' }
                 ]}
                 onChange={val => {
                   setField("tier", val);
-                  setField("price", val === 'beginner' ? 0 : val === 'advanced' ? 15000 : 30000);
+                  if (val === 'beginner') setField("price", 0);
                 }}
                 className="w-full"
               />
@@ -2124,7 +2142,7 @@ export default function CourseEdit() {
                   
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {form.skill && <Badge text={SKILLS[form.skill]?.label} color={SKILLS[form.skill]?.color} bg={SKILLS[form.skill]?.bg} />}
-                    <TierBadge tier={form.tier || "beginner"} />
+                    <TierBadge tier={form.tier || "beginner"} price={form.price} />
                   </div>
                 </div>
               </div>

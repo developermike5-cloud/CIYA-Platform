@@ -1,15 +1,15 @@
 [
   {
-    "title": "CIYA ADVANCE WEBSITE FULLSTACK COURSE",
+    "title": "WEBSITE BACKEND FULLSTACK COURSE",
     "subtitle": "Master advanced AI engineering, fullstack app development, and database optimizations",
     "tagline": "Master advanced AI engineering, fullstack app development, and database optimizations",
-    "thumbnail": "https://res.cloudinary.com/di4dlnd5x/image/upload/v1784712745/WhatsApp_Image_2026-07-22_at_10.27.17_oreqyx.jpg",
+    "thumbnail": "https://res.cloudinary.com/qgvszym1/image/upload/WhatsApp_Image_2026-07-22_at_10.27.17_oreqyx.jpg",
     "description": "The CIYA Advanced Website Development Class is designed for students who have completed the beginner training and are ready to build professional, client-ready websites. In this course, you will learn how to transform a static website into a fully functional web application by integrating authentication, databases, cloud storage, admin dashboards, custom domains, and live hosting. You'll also learn industry best practices for refining projects, managing real-world clients, and turning your skills into a sustainable source of income.",
     "overview": "The CIYA Advanced Website Development Class is designed for students who have completed the beginner training and are ready to build professional, client-ready websites. In this course, you will learn how to transform a static website into a fully functional web application by integrating authentication, databases, cloud storage, admin dashboards, custom domains, and live hosting. You'll also learn industry best practices for refining projects, managing real-world clients, and turning your skills into a sustainable source of income.",
     "category": "AI Website Class",
     "skill": "web",
     "subskill": "Backend Development",
-    "skillPath": "",
+    "skillPath": "Backend Course",
     "durationMode": "standard",
     "level": "Advanced",
     "tier": "advanced",
@@ -2365,8 +2365,515 @@
         ]
       }
     ],
-    "updatedAt": "2026-10-08T07:41:00.000Z",
+    "updatedAt": "2026-11-29T14:38:46.741Z",
     "id": "advanced-ai-mastery",
     "createdAt": "2026-07-16T03:00:00.000Z"
+  },
+  {
+    "title": "CLIENT ACQUISITION AUTOMATION COURSE (CAAC)",
+    "subtitle": "Automate how you find and win clients",
+    "tagline": "Automate how you find and win clients",
+    "thumbnail": "https://res.cloudinary.com/qgvszym1/image/upload/a-sleek-online-course-flier-banner-wide-16-9-for-ciy-academy-deep-emerald-green_mzstsi.jpg",
+    "description": "The CIYA Client Acquisition Automation Course (CAAC) is designed for students who already have at least one digital service skill and are ready to earn from it consistently. In this course, you will learn how to find real clients instead of waiting for them: how to pick a profitable niche, build a simple prospecting list, automate your outreach with free AI tools, and turn conversations into paying projects. You will also build a repeatable daily client-acquisition routine you can run entirely from your phone or laptop.",
+    "overview": "The CIYA Client Acquisition Automation Course (CAAC) is designed for students who already have at least one digital service skill and are ready to earn from it consistently. In this course, you will learn how to find real clients instead of waiting for them: how to pick a profitable niche, build a simple prospecting list, automate your outreach with free AI tools, and turn conversations into paying projects. You will also build a repeatable daily client-acquisition routine you can run entirely from your phone or laptop.",
+    "category": "AI Website Class",
+    "skill": "web",
+    "subskill": "Client Acquisition",
+    "skillPath": "AI Automation",
+    "durationMode": "standard",
+    "level": "Advanced",
+    "tier": "advanced",
+    "price": 5000,
+    "instructor": "CIYA Team",
+    "outcomes": "Define your niche and the ideal client profile for your service skill\nBuild a prospect list of real businesses that need your service\nWrite outreach messages for DMs, email and WhatsApp that get replies\nAutomate follow-ups and reminders using free AI-powered tools\nTurn discovery conversations into paid projects with clear pricing\nTrack your client pipeline so you always know your next step",
+    "requirements": "At least one core digital service skill (e.g. website building, graphic design, copywriting). CIYA beginner training recommended\nA smartphone or laptop with internet access\nA WhatsApp account and a professional email address for outreach\nWillingness to send real outreach messages during the practical exercises\nNo coding, paid software or marketing budget required",
+    "publish_status": "Published",
+    "status": "published",
+    "isLocked": false,
+    "days": [
+      {
+        "dayNumber": 1,
+        "title": "CLIENT ACQUISITION",
+        "description": "",
+        "assignment": null,
+        "videos": [
+          {
+            "id": "3vry4yz",
+            "title": "WHY SKILLS ALONE DON\"T PAY",
+            "video_url": "https://youtu.be/YYm-1gJr9nk",
+            "url": "https://youtu.be/YYm-1gJr9nk",
+            "duration": "25:08 min",
+            "description": "Possession of a Core Digital Service Skill: You need at least one marketable skill—such as website building, graphic design, video editing, AI app development, or social media management—to offer as a tangible solution to business problems.\n\nInbound vs. Outbound Marketing Channels: Understanding the difference between waiting for clients to discover you on crowded marketplaces or social platforms (inbound) versus actively identifying and reaching out to prospects directly (outbound).\n\nBasic Research & Workflow Automation Concepts: Familiarity with inspecting prospective client businesses for weak points and knowing how AI agents can streamline repetitive outreach, drafting, and follow-up tracking.",
+            "resources": "",
+            "checkType": "tf",
+            "check": [
+              {
+                "type": "tf",
+                "statement": "Having multiple digital skills guarantees stable freelance income without needing marketing skills.",
+                "answer": false,
+                "explanation": "Knowing how to execute technical work is distinct from knowing how to acquire clients; marketing a single skill effectively matters far more than being a \"jack of all trades\"."
+              },
+              {
+                "type": "tf",
+                "statement": "Inbound client acquisition relies on clients discovering you through platforms like Fiverr, Upwork, portfolios, or social media.",
+                "answer": true,
+                "explanation": "In inbound marketing, buyers locate your profile, review your past work, and initiate contact with you directly."
+              },
+              {
+                "type": "tf",
+                "statement": "Outbound client acquisition fails primarily when freelancers send personalized, business-specific messages with consistent follow-ups.",
+                "answer": false,
+                "explanation": "Outbound outreach fails because of generic copy-and-paste message blasts, lack of business research, and quitting without following up."
+              },
+              {
+                "type": "tf",
+                "statement": "Automation tools completely replace human judgment during the client prospecting process.",
+                "answer": false,
+                "explanation": "While automation handles repetitive tasks like drafting and tracking responses, human oversight is still required to condition the AI agent with strict rules and exercise judgment."
+              },
+              {
+                "type": "tf",
+                "statement": "A satisfied outbound client who returns with repeat work and refers others effectively transitions into an inbound client source",
+                "answer": true,
+                "explanation": "Delivering strong service to an outbound prospect generates referrals and repeat business, creating an organic inbound client pipeline."
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "On Upwork, there are roughly 22 registered freelancers competing for every single active client—and 90% of searchable freelancers on the platform have never earned a single dollar since 2018"
+            }
+          },
+          {
+            "id": "jirq6w6",
+            "title": "MANUAL VS AUTOMATED SCOUTING",
+            "video_url": "https://youtu.be/l1gsfzvQZtg",
+            "url": "https://youtu.be/l1gsfzvQZtg",
+            "duration": "21:12 min",
+            "description": "Inbound vs. Outbound Client Acquisition: Understanding the core difference between waiting for clients to discover you on crowded platforms like Fiverr or Upwork (inbound)  versus proactively reaching out to targeted leads directly (outbound) \n\nDigital Prospecting & Lead Qualification: Knowing how to use basic web research tools (such as CMS detectors and business directories) to identify potential clients and gather contact details like business emails \n\nAutomation vs. Artificial Intelligence: Distinguishing between traditional workflow automation—which connects separate apps via rule-based triggers without human intervention—and AI agents that can research, formulate messages, and execute multi-step tasks autonomously.",
+            "resources": "",
+            "checkType": "mcq",
+            "check": [
+              {
+                "type": "mcq",
+                "question": "Question 1: What major distinction is made between traditional workflow automation and Artificial Intelligence (AI)?",
+                "options": [
+                  "Automation requires paid subscriptions, whereas AI tools are completely free",
+                  "Automation connects separate software tools to communicate via pre-set rules without human input, whereas AI brings intelligent reasoning and content generation",
+                  "Automation only works on mobile devices, while AI only works on desktop computers",
+                  "Automation deletes old email threads automatically, while AI translates them into different languages"
+                ],
+                "correct": 1,
+                "explanation": "The video explains that automation existed before AI (such as Zapier) and focuses on linking multiple tools to trigger actions automatically without manual intervention."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 2: Why does the presenter focus on email outreach rather than WhatsApp when targeting international clients in the US, UK, Canada, and Australia?",
+                "options": [
+                  "WhatsApp is blocked across all major Western corporate networks",
+                  "International business owners actively monitor and respond to emails professionally, whereas local audiences often rely primarily on WhatsApp",
+                  "Email platforms charge zero data fees on mobile networks",
+                  "WhatsApp messages cannot carry clickable website portfolio links"
+                ],
+                "correct": 1,
+                "explanation": "Foreign businesses in regions like the US and UK take email communication seriously and check their inboxes consistently, making email ideal for international B2B outreach."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 3: How can a web developer quickly find potential e-commerce or WordPress leads using specialized prospecting tools?",
+                "options": [
+                  "By manually guessing company domain names in a browser address bar",
+                  "By resetting their local internet router to refresh search engine rankings",
+                  "By posting random advertisements inside public Discord gaming servers",
+                  "By using CMS and theme detection tools like Wappalyzer, Store Leads, or WhatCMS to inspect websites and extract owner contact details"
+                ],
+                "correct": 3,
+                "explanation": "Tools like Wappalyzer, Store Leads, and WhatCMS let freelancers detect what platform a site is built on and uncover business contact details and social links."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 4: Why does the presenter recommend using an autonomous AI agent (such as Fellou) over platforms like Zapier or n8n for beginners?",
+                "options": [
+                  "Zapier and n8n require paid subscriptions or technical server setups, whereas the featured AI agent handles research and tool integration at no cost",
+                  "Zapier and n8n cannot connect to Google Workspace tools like Gmail or Google Sheets",
+                  "Zapier only supports offline desktop spreadsheets",
+                  "n8n automatically deletes lead lists after 24 hours"
+                ],
+                "correct": 0,
+                "explanation": "While Zapier is user-friendly and n8n is powerful, both involve subscription costs or technical server hosting barriers, whereas the AI agent integrates Google Workspace tools and automates research for free."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 5: What primary problem causes manual client scouting to fail for most beginners?",
+                "options": [
+                  "Sending emails manually violates international internet privacy laws",
+                  "Tracking replies, following up consistently, and personalizing outreach across dozens of leads manually is exhausting and leads to burnout",
+                  "Gmail blocks accounts that send more than two emails per week",
+                  "Manual prospecting requires writing thousands of lines of custom JavaScript code"
+                ],
+                "correct": 1,
+                "explanation": "Manually researching businesses, sending individual emails, tracking non-responders, and following up repeatedly creates heavy friction that wears freelancers out before they see conversions."
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "Workflow automation existed years before modern generative AI—meaning tools like Gmail, Google Docs, Google Sheets, and Google Calendar can silently communicate and update one another behind the scenes without a human ever clicking a button"
+            }
+          },
+          {
+            "id": "th9cs8z",
+            "title": "FIVE HOOKS OF LEAD GENERATION",
+            "video_url": "https://youtu.be/DMr_17eGCcM",
+            "url": "https://youtu.be/DMr_17eGCcM",
+            "duration": "27:02 min",
+            "description": "Email vs. WhatsApp Client Targeting: Understanding how client communication habits vary by region—specifically that international/Western clients actively check email for business outreach, whereas local Nigerian clients rely heavily on WhatsApp.\nThe Five Hooks Framework (PNPLP): Knowing how to structure lead generation prompts around five core targeting dimensions: Platforms, Niches, Problems, Locations (including time zones), and Pricing.\n\nTime-Based Lead Categorization: Understanding the difference between Past Leads (established businesses contacted weekly), Present Leads (active complaints on social platforms like X or Reddit requiring a 24–48 hour response), and Future Leads (upcoming events like product launches).",
+            "resources": "ciya-page:l3-1-platforms, ciya-page:l3-2-niches, ciya-page:l3-3-problems, ciya-page:l3-4-locations, ciya-page:l3-5-offers",
+            "checkType": "mcq",
+            "check": [
+              {
+                "type": "mcq",
+                "question": "Question 1: What do the five letters in the presenter's \"PNPLP\" lead generation hook framework represent?",
+                "options": [
+                  "Products, Networks, Payments, Links, and Profiles",
+                  "Proposals, Negotiations, Pitches, Leads, and Profits",
+                  "Prompts, Nodes, Protocols, Logs, and Pages",
+                  "Platforms, Niches, Problems, Locations, and Prices"
+                ],
+                "correct": 3,
+                "explanation": "The PNPLP acronym stands for the five foundational hooks used to guide the AI agent's research: Platforms, Niches, Problems, Locations, and Prices."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 2: Why does the presenter warn against using automated web scraping tools to gather thousands of client leads?",
+                "options": [
+                  "Web scraping requires purchasing expensive enterprise server hardware",
+                  "Scraping violates platform regulations and terms of service, making structured AI-guided research a safer alternative.",
+                  "Scraped email addresses automatically expire within 12 hours",
+                  "Web scraping tools only collect phone numbers and cannot extract email addresses"
+                ],
+                "correct": 1,
+                "explanation": "The presenter notes that scraping violates platform regulations and instead uses structured AI agent research across directories like Google Business Profile."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 3: Which days of the week are identified as optimal for sending cold outreach emails to Western markets like the US and UK?",
+                "options": [
+                  "Monday through Wednesday",
+                  "Friday through Sunday",
+                  "Tuesday through Thursday",
+                  "Saturday and Monday only"
+                ],
+                "correct": 2,
+                "explanation": "Western business owners rarely check cold emails on Mondays (start of the week) or Fridays (weekend wind-down), making Tuesday through Thursday the highest-converting window"
+              },
+              {
+                "type": "mcq",
+                "question": "Question 4: How quickly must a freelancer respond to \"Present Leads\" (prospects actively complaining about a problem on platforms like X or Reddit)?",
+                "options": [
+                  "Within 24 to 48 hours before another competitor captures the client",
+                  "Once every two weeks during scheduled batch runs",
+                  "At the end of each calendar month",
+                  "After waiting at least seven business days"
+                ],
+                "correct": 0,
+                "explanation": "Present leads represent urgent, live problems posted in online communities; if you do not engage within 24 to 48 hours, another freelancer will likely secure the job"
+              },
+              {
+                "type": "mcq",
+                "question": "Question 5: What specific advantage does Google Maps (Google Business Profile) offer for freelancers scouting local or small business leads?",
+                "options": [
+                  "It automatically sends invoices and collects credit card payments from clients",
+                  "It acts as a global directory revealing businesses that lack websites, social media presence, or marketing support",
+                  "It blocks competitors from viewing business contact details",
+                  "It translates foreign business websites into local languages automatically"
+                ],
+                "correct": 1,
+                "explanation": "Google Maps lists registered businesses worldwide, allowing freelancers to easily spot companies with missing websites or weak digital presence to pitch their services."
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "In e-commerce and digital marketing, 93% of small businesses report struggling with social media management—turning everyday business frustrations on platforms like X and Reddit into a daily goldmine of \"Present Leads\" for freelancers who respond within 24 to 48 hours"
+            }
+          },
+          {
+            "id": "ef8gfew",
+            "title": "HOW TO USE AUTOMATED TOOLS AND PROMPTS",
+            "video_url": "https://youtu.be/6sa1wnrG3pg",
+            "url": "https://youtu.be/6sa1wnrG3pg",
+            "duration": "19:15 min",
+            "description": "The Five Lead Generation Hooks: Understanding how to structure prospecting prompts around five essential variables: the target Platform, the Niche, the specific Problem, the client Location/Time Zone, and your Price offer.\n\nLead Category Lanes (Past, Present, and Future): Knowing the difference between established businesses with unaddressed flaws (Past Leads), prospects actively asking for help on social forums (Present Leads), and companies preparing for upcoming launches (Future Leads).\n\nAI Agent Tool Integration (Google Workspace): Basic familiarity with connecting an autonomous AI agent to external productivity tools—specifically Google Sheets, Google Docs, and Google Calendar—to automatically log research and schedule outreach.",
+            "resources": "ciya-page:l4-2-prompt-bank, ciya-page:l4-3-emails",
+            "checkType": "mcq",
+            "check": [
+              {
+                "type": "mcq",
+                "question": "Question 1: What major distinction is made between how the AI agent scans for \"Past Leads\" versus \"Present Leads\"?",
+                "options": [
+                  "Past Leads are scanned on a daily basis, while Present Leads are scanned once a month",
+                  "Past Leads are established businesses with unaddressed issues scanned weekly, whereas Present Leads are prospects actively asking for help on social platforms scanned daily.",
+                  "Past Leads only exist on LinkedIn, whereas Present Leads only exist on YouTube",
+                  "Past Leads require paid advertising credits, while Present Leads are completely free"
+                ],
+                "correct": 1,
+                "explanation": "Past Leads target established companies with existing flaws on a weekly schedule, whereas Present Leads monitor live community posts on platforms like Reddit, X, and LinkedIn every single day so you can pitch quickly."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 2: What warning does the presenter give regarding the three prompt categories (\"Past Lane,\" \"Present Lane,\" and \"Future Lane\")?",
+                "options": [
+                  "You must never mix the three prompt lanes together into a single prompt because each uses a distinct research workflow.",
+                  "Mixing the prompts causes Google Sheets to permanently delete your Google Drive files",
+                  "Only the Future Lane prompt works on desktop browsers, while the others only work on mobile phones",
+                  "Combining the prompts converts all spreadsheet data into uneditable PDF images"
+                ],
+                "correct": 0,
+                "explanation": "Each lane relies on a different discovery mechanism and schedule, so keeping the prompts separated ensures the AI agent researches each lead type accurately."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 3: How does the AI agent organize and deliver the finalized client research data once it finishes scanning online stores?",
+                "options": [
+                  "By sending individual text messages to your mobile phone for each store",
+                  "By automatically building a structured tracker table inside Google Sheets containing store links, spotted problems, locations, and contact handles.",
+                  "By downloading all target websites as offline HTML folders onto your hard drive",
+                  "By posting the lead list publicly on social media forums"
+                ],
+                "correct": 1,
+                "explanation": "Because Google Workspace is connected to the AI agent, it automatically compiles all verified leads, diagnosed website flaws, pricing offers, and contact channels into an organized Google Sheet."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 4: What alternative outreach method does the presenter highlight when a target store's website does not display a direct email address?",
+                "options": [
+                  "Abandoning the lead immediately and deleting the row from the spreadsheet",
+                  "Calling the web hosting provider to request the owner's private home address",
+                  "Reaching out through the website's built-in contact form or the business's linked Instagram handle.",
+                  "Sending a physical letter to the store's registered country capital"
+                ],
+                "correct": 2,
+                "explanation": "When a direct email address isn't listed on a store, the AI agent logs fallback contact channels such as website contact forms or social media handles like Instagram."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 5: When is the optimal scheduled window for the AI agent to send outreach emails to prospective clients located in the US and Canada?",
+                "options": [
+                  "Monday mornings between 6:00 AM and 8:00 AM",
+                  "Friday evenings after 8:00 PM",
+                  "Tuesdays through Thursdays between 2:00 PM and 4:00 PM.",
+                  "Saturdays and Sundays at midnight"
+                ],
+                "correct": 2,
+                "explanation": "The prompt configures outreach to target US and Canadian businesses between Tuesday and Thursday from 2:00 PM to 4:00 PM, avoiding Monday inbox clutter and Friday weekend wind-downs."
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "In just ten minutes of autonomous execution, an AI agent connected to Google Workspace can scan dozens of live e-commerce websites, diagnose specific flaws like broken images or missing review apps, match them to optimal international time zones, and build a complete sales lead spreadsheet in Google Sheets without you manually opening a single webpage"
+            }
+          },
+          {
+            "id": "ai7o0fj",
+            "title": "LEAD WARM UP CYCLE STAGES",
+            "video_url": "https://youtu.be/gFFTVR_OICU",
+            "url": "https://youtu.be/gFFTVR_OICU",
+            "duration": "24: 45 min",
+            "description": "Email Deliverability & Spam Filtering Mechanics: Understanding how email providers like Gmail sort incoming messages into Primary, Promotions, Social, and Spam folders, and why automated bot-like sending patterns trigger spam flags.\n\nHuman-in-the-Loop Hybrid Automation: Knowing how to combine AI efficiency with manual human execution—specifically letting an AI agent draft personalized messages into your Gmail Drafts folder while a human clicks \"Send\" to preserve authentic human interaction signals.\n\nOutbound Sending Quotas & Personalization Rules: Familiarity with daily email volume limits (50–70 emails per day), avoiding attachments or images on initial cold outreach, and ensuring every email uses unique, problem-specific copy rather than identical templates",
+            "resources": "ciya-page:l5-1-warmup",
+            "checkType": "mcq",
+            "check": [
+              {
+                "type": "mcq",
+                "question": "Question 1: What major distinction is shown between letting the AI agent send emails directly versus having the AI save them to your Drafts folder for you to send manually?",
+                "options": [
+                  "Direct AI sending costs extra Gmail credits, whereas sending from Drafts is free",
+                  "Emails sent directly by the AI carry a bot fingerprint that lands them in the Spam folder, whereas human-sent drafts pass Google's checks and land in the Primary inbox",
+                  "Direct AI emails can only be read on desktop browsers, whereas Drafts work on mobile phones",
+                  "Emails sent directly by the AI automatically delete the recipient's contact record"
+                ],
+                "correct": 1,
+                "explanation": "Google detects automated bot signatures when an AI agent sends emails directly and routes them to Spam. Having the AI save drafts so a human clicks \"Send\" adds a human fingerprint that delivers the email to the Primary inbox."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 2: What safe daily email sending limit does the presenter recommend to prevent account bans on Gmail and the AI agent platform?",
+                "options": [
+                  "1,000 to 2,000 emails per day",
+                  "500 to 700 emails per day",
+                  "50 to 70 emails per day.",
+                  "5 to 10 emails per week"
+                ],
+                "correct": 2,
+                "explanation": "Sending hundreds or thousands of emails daily triggers account bans; staying within 50 to 70 emails per day keeps accounts safe while building steady weekly volume."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 3: Which formatting rule must be followed when sending your very first outreach email to a new prospect?",
+                "options": [
+                  "Always attach a large PDF portfolio and high-resolution banner image",
+                  "Do not include any images or file attachments in the initial email, and end with a question.",
+                  "Paste the exact same generic template into every recipient's email body",
+                  "Send all emails at midnight on Sunday evenings"
+                ],
+                "correct": 1,
+                "explanation": "Including images or attachments in a first cold email triggers spam filters, whereas plain-text personalized emails ending with an engaging question land in the Primary inbox."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 4: Why can an email sent manually by a human still end up inside a recipient's Spam folder?",
+                "options": [
+                  "If the sender uses a real personal or brand name on their profile",
+                  "If the sender reuses identical copy-and-paste email templates across multiple recipients.",
+                  "If the email is sent during normal business working hours",
+                  "If the subject line references a specific problem found on the recipient's website"
+                ],
+                "correct": 1,
+                "explanation": "Even when sent manually, Google's spam filters detect identical templates sent repeatedly and flag them as spam [20:57], which is why every lead requires a uniquely tailored message."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 5: What action can a recipient take if an important email accidentally lands in their Spam folder so that future emails arrive in their Primary inbox?",
+                "options": [
+                  "Reply directly to the email while it remains inside the Spam folder",
+                  "Forward the email to their own secondary Gmail address",
+                  "Click the \"Report not spam\" button so Google trusts the sender's address going forward.",
+                  "Clear their browser's cookies and restart their computer"
+                ],
+                "correct": 2,
+                "explanation": "Clicking \"Report not spam\" moves the message to the Primary inbox and signals to Google that future emails from that sender are trusted"
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "Using an \"AI-drafted, human-sent\" hybrid workflow boosts email response rates from 4.1% to 10.4%—more than doubling replies simply because Google detects the subtle human interaction fingerprint when you click \"Send\" yourself"
+            }
+          },
+          {
+            "id": "4038ot9",
+            "title": "FOLLOWUP CYCLE ROUTINE FOR TOP LEADS",
+            "video_url": "https://youtu.be/28JQ4eC-Y1M",
+            "url": "https://youtu.be/28JQ4eC-Y1M",
+            "duration": "10:05 min",
+            "description": "AI-Drafted vs. Human-Sent Email Deliverability: Understanding why having an AI agent save personalized pitches into your Gmail Drafts folder—while you manually review and hit \"\"Send\"—provides the necessary human interaction fingerprint to bypass spam filters.\n\nGoogle Workspace & Messaging App Integrations: Familiarity with connecting an AI agent to productivity tools like Google Sheets (for tracking lead status), Google Calendar (for automated outreach scheduling), and Telegram (for real-time task notifications).\n\nLead Filtering & Sending Windows: Knowing how to refine prospecting prompts to target either direct emails or social media handles and adhering to scheduled regional sending windows so outreach arrives during active business hours.",
+            "resources": "",
+            "checkType": "mcq",
+            "check": [
+              {
+                "type": "mcq",
+                "question": "Question 1: What major distinction is highlighted between integrating the AI agent with Telegram versus WhatsApp for workflow notifications?",
+                "options": [
+                  "WhatsApp charges a monthly subscription fee, whereas Telegram is completely free",
+                  "WhatsApp automatically translates incoming client emails into different languages",
+                  "Telegram only works on desktop browsers, whereas WhatsApp only works on mobile devices",
+                  "Telegram integrates much faster and smoothly delivers real-time updates whenever drafts are ready or automation tasks complete"
+                ],
+                "correct": 3,
+                "explanation": "The presenter notes that while both platforms can be connected, Telegram is significantly faster for receiving automated status alerts from the AI agent [03:45]."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 2: What practical advice does the presenter share regarding reviewing AI-generated emails inside your Gmail Drafts folder before hitting send?",
+                "options": [
+                  "Always check the drafted message—especially the quoted price—to ensure it aligns with your preferred rates before sending [05:58]",
+                  "Never open the drafts because editing them breaks the automated tracking code",
+                  "Delete the recipient's email address and replace it with their Instagram handle",
+                  "Forward every draft to Google Calendar before sending it to the client"
+                ],
+                "correct": 0,
+                "explanation": "Reviewing the drafts allows you to verify that the proposed pricing and details fit your specific service tier before sending."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 3: How can you adjust your prospecting prompt if you only want the Google Sheet tracker to collect businesses that have direct email addresses?",
+                "options": [
+                  "By manually deleting every row in Google Sheets every single morning",
+                  "By editing the prompt to instruct the AI agent to focus exclusively on websites with email addresses and discard social-only handles.",
+                  "By disconnecting your Gmail account from the AI agent workspace",
+                  "By switching your outreach schedule from Tuesdays to Sundays"
+                ],
+                "correct": 1,
+                "explanation": "While the training prompt gathered both emails and social media handles, modifying the prompt tells the AI agent to filter out leads that lack direct email addresses."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 4: How does the automated system keep track of progress once you manually send out your drafted outreach emails?",
+                "options": [
+                  "You have to print out every sent email and scan it into Google Drive",
+                  "Google Calendar deletes the scheduled event and locks the spreadsheet",
+                  "The AI agent monitors sent messages and replies to automatically update the lead status column inside your Google Sheets tracker.",
+                  "The system automatically blocks any prospect who does not reply within one hour"
+                ],
+                "correct": 2,
+                "explanation": "Once emails are sent and responses arrive, the AI agent syncs with your inbox to update each lead's status inside the Google Sheets tracker."
+              },
+              {
+                "type": "mcq",
+                "question": "Question 5: What perspective does the presenter emphasize regarding receiving a negative reply from a prospective client?",
+                "options": [
+                  "A negative reply means your email domain has been permanently blacklisted",
+                  "Any reply—whether positive or negative—is valuable because it opens a conversation door that can be turned around with a strategic follow-up [09:21]",
+                  "You should immediately delete the client from your tracker and never reply back",
+                  "Negative replies only happen when emails land in the Promotions tab"
+                ],
+                "correct": 1,
+                "explanation": "The presenter explains that getting a response at all opens communication, allowing you to use targeted follow-up drafts to change the prospect's mind"
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "In cold email outreach, receiving a negative reply is actually a win—because any response proves your message bypassed spam filters and opens a direct conversation door where a well-crafted follow-up can turn a \"no\" into a paying client"
+            }
+          },
+          {
+            "id": "9ayovj2",
+            "title": "HOW TO INTEGRATE FO WITH TELEGRAM",
+            "video_url": "https://youtu.be/2RnQFFLbt8k",
+            "url": "https://youtu.be/2RnQFFLbt8k",
+            "duration": "16:03 min",
+            "description": "Basic prompt and workflow setup in Fo: Earlier lessons set up prompts, schedules, and tracking sheets so Fo can run tasks like daily, weekly, or three-day follow-ups and lead tracking.\n\nPrior app integrations and account setup: You already have an active account on the platform and have connected tools like Google or Gmail so Fo can read emails, update sheets, and draft replies.\n\nEveryday Telegram and mobile notification habits: You know how to search for a bot, tap start, paste a link, and turn on phone notifications in Telegram so real-time alerts reach you away from your browser",
+            "resources": "",
+            "checkType": "tf",
+            "check": [
+              {
+                "type": "tf",
+                "statement": "Fo is a web app that lacks a built-in mobile app for real-time notifications on its own.",
+                "answer": true,
+                "explanation": "The video notes that Fo runs as a web app and does not have a mobile application for real-time alerts unless paired with an app like Telegram [00:29]."
+              },
+              {
+                "type": "tf",
+                "statement": "Once automated, Fo keeps running indefinitely without needing any replies or check-ins from you.",
+                "answer": false,
+                "explanation": "In its normal state, Fo's automation stops after two weeks if you stay dormant and do not reply or engage within a week [04:04]."
+              },
+              {
+                "type": "tf",
+                "statement": "Connecting Telegram lets you check your conversation history and get alerts when Fo updates leads or drafts emails.",
+                "answer": true,
+                "explanation": "Integrating the Telegram bot syncs conversations with your dashboard and lets prompts notify you about lead updates, drafts, and replies [09:46]."
+              },
+              {
+                "type": "tf",
+                "statement": "When you convert a lead into a client, Fo leaves that contact in the active leads list so you can pitch them again.",
+                "answer": false,
+                "explanation": "Converted leads are removed from the active leads list because they are now clients rather than prospects [02:34]."
+              },
+              {
+                "type": "tf",
+                "statement": "You can link Fo to Telegram by copying the connection code or link from Fo's Connections menu and sending it to the bot.",
+                "answer": true,
+                "explanation": "Clicking Connect under Connections opens a link or QR code that you copy and send to the Telegram bot to confirm your account"
+              }
+            ],
+            "funFact": {
+              "headline": "Did you know?",
+              "body": "Without typing a new command each time, your automated AI agent can wake up on schedule, pull fresh leads into your tracker, and still shut down after two weeks of silence if you go quiet"
+            }
+          }
+        ]
+      }
+    ],
+    "updatedAt": "2026-11-30T07:43:41.678Z",
+    "id": "adv-course_0a4ooqojt",
+    "createdAt": "2026-11-29T12:02:36.118Z"
   }
 ]

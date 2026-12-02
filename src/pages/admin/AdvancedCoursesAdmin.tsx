@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { dispatchNotification } from '../../services/notifyHub';
 import { Link, useNavigate } from 'react-router';
 import CustomDropdown from '../../components/CustomDropdown';
+import RowActionsDropdown, { actionIcons } from '../../components/admin/RowActionsDropdown';
+import CourseRosterSlideover from '../../components/admin/CourseRosterSlideover';
 import { Course } from '../../types';
 import { Plus, Trash2, Edit3, Eye, Calendar, Sparkles, Download, Upload, ArrowRight, CheckCircle, Copy, Info, RefreshCw, AlertCircle, EyeOff, ShieldCheck } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { publishCoursesToServer } from '../../utils/courseServer';
+import { showCiyaToast } from '../../components/CiyaToast';
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string }> = {
   web: { label: "AI Website Class", icon: "🌐", color: "#0d9488", bg: "#ccfbf1" },
@@ -37,8 +42,10 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
   // Non-blocking modal states
   const [deleteDialogCourse, setDeleteDialogCourse] = useState<Course | null>(null);
   const [cloneDialogCourse, setCloneDialogCourse] = useState<Course | null>(null);
+  const [studentsPanelCourse, setStudentsPanelCourse] = useState<Course | null>(null);
   const [cloneDialogName, setCloneDialogName] = useState<string>('');
   const [importStatus, setImportStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+  const [cloudPublishStatus, setCloudPublishStatus] = useState<string | null>(null);
   const [isPerformingAction, setIsPerformingAction] = useState(false);
   const [copySuccess, setCopySuccess] = useState<string | null>(null);
 
@@ -207,7 +214,7 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       skill: "web",
       level: "Advanced",
       tier: "advanced",
-      price: 15000,
+      price: 0,
       instructor: "CIYA Team",
       durationMode: "standard",
       outcomes: "Build high-level integrations; Optimize systems.",
@@ -233,7 +240,7 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       })
       .catch((err) => {
         setIsPerformingAction(false);
-        alert("Failed to create advanced course: " + err.message);
+        showCiyaToast("Failed to create advanced course: " + err.message);
       });
   };
 
@@ -249,7 +256,7 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       })
       .catch((err) => {
         setIsPerformingAction(false);
-        alert("Clone failed: " + err.message);
+        showCiyaToast("Clone failed: " + err.message);
       });
   };
 
@@ -264,7 +271,7 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       })
       .catch((err) => {
         setIsPerformingAction(false);
-        alert("Delete failed: " + err.message);
+        showCiyaToast("Delete failed: " + err.message);
       });
   };
 
@@ -383,6 +390,31 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
       {/* Action Filters and Creator */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
         <div className="flex items-center gap-2">
+          <button
+            onClick={async () => {
+              setCloudPublishStatus('Publishing…');
+              const res = await publishCoursesToServer(coursesStore.getAdvancedCourses());
+              if (res.ok) {
+                void dispatchNotification({
+                  broadcast: true,
+                  title: 'New course just landed on CIYA 🎓',
+                  message: 'Fresh lessons are now live in the CIYA classroom. Open the app to explore and start learning.',
+                  type: 'new_course',
+                  triggeredBy: 'Academy Admin Office'
+                });
+              }
+              setCloudPublishStatus(
+                res.ok
+                  ? `Live on Cloudinary: ${res.published} course(s)`
+                  : `Publish failed: ${res.error || 'unknown error'}`
+              );
+              setTimeout(() => setCloudPublishStatus(null), 8000);
+            }}
+            disabled={cloudPublishStatus === 'Publishing…'}
+            className="px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold rounded-lg transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-indigo-200 disabled:opacity-60"
+          >
+            {cloudPublishStatus || '☁️ Publish to Cloudinary'}
+          </button>
           <div>
             <label className="block text-[9px] font-black uppercase tracking-wider text-slate-400 mb-1">Filter by Skill</label>
             <CustomDropdown
@@ -492,67 +524,57 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap text-right text-xs font-medium">
                         <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                                                    to={`/admin/courses/${c.id}/students`}
-                                                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-all"
+                        <button
+                                                    type="button"
+                                                    onClick={() => setStudentsPanelCourse(c)}
+                                                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer"
                                                     title="View this course's students"
                                                   >
                                                     👥 Students
-                                                  </Link>
-                                                      <button
-                            type="button"
-                            onClick={() => handleToggleLock(c.id!, !!c.isLocked)}
-                            className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] cursor-pointer transition-all ${
-                              c.isLocked
-                                ? 'border-teal-200 bg-teal-50 text-teal-800 font-extrabold'
-                                : 'border-orange-200 bg-orange-50 text-orange-850 font-extrabold'
-                            }`}
-                            title={c.isLocked ? "Click to Unlock this Course" : "Click to Lock this Course"}
-                          >
-                            {c.isLocked ? '🔓 Unlock' : '🔒 Lock'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTogglePublish(c.id!, isPublished)}
-                            className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] cursor-pointer transition-all ${
-                              isPublished
-                                ? 'border-amber-200 bg-amber-55 text-amber-700'
-                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 font-extrabold'
-                            }`}
-                          >
-                            {isPublished ? 'Unpublish' : 'Publish'}
-                          </button>
+                                                  </button>
                           <Link
                             to={`/admin/courses/${c.id}`}
                             title="Edit syllabus curriculum"
-                            className="p-1.5 hover:bg-indigo-50 text-indigo-600 hover:text-indigo-700 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-indigo-100 inline-block"
+                            className="px-3 py-1.5 bg-white border-2 border-slate-300 rounded-lg text-slate-800 font-extrabold hover:bg-slate-50 transition-all shadow-sm text-xs"
                           >
-                            <Edit3 className="w-4 h-4" />
+                            Edit
                           </Link>
-                          <button
-                            onClick={() => {
-                              setCloneDialogCourse(c);
-                              setCloneDialogName(`${c.title} (Copy)`);
-                            }}
-                            title="Clone syllabus module"
-                            className="p-1.5 hover:bg-teal-50 text-teal-600 hover:text-teal-700 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-teal-100"
-                          >
-                            <Copy className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleExportSingle(c)}
-                            title="Download/Export this course individually"
-                            className="p-1.5 hover:bg-amber-50 text-amber-600 hover:text-amber-700 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-amber-100"
-                          >
-                            <Download className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setDeleteDialogCourse(c)}
-                            title="Delete syllabus"
-                            className="p-1.5 hover:bg-rose-50 text-rose-500 hover:text-rose-600 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-rose-100"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <RowActionsDropdown
+                            label="Actions"
+                            actions={[
+                              {
+                                label: c.isLocked ? 'Unlock course' : 'Lock course',
+                                icon: c.isLocked ? actionIcons.unlock : actionIcons.lock,
+                                onClick: () => handleToggleLock(c.id!, !!c.isLocked),
+                                title: c.isLocked ? 'Unlock this course' : 'Lock this course',
+                              },
+                              {
+                                label: isPublished ? 'Unpublish' : 'Publish',
+                                icon: isPublished ? actionIcons.unpublish : actionIcons.publish,
+                                onClick: () => handleTogglePublish(c.id!, isPublished),
+                              },
+                              {
+                                label: 'Clone course',
+                                icon: actionIcons.clone,
+                                onClick: () => {
+                                  setCloneDialogCourse(c);
+                                  setCloneDialogName(`${c.title} (Copy)`);
+                                },
+                              },
+                              {
+                                label: 'Export JSON',
+                                icon: actionIcons.export,
+                                onClick: () => handleExportSingle(c),
+                              },
+                              {
+                                label: 'Delete course',
+                                icon: actionIcons.delete,
+                                danger: true,
+                                onClick: () => setDeleteDialogCourse(c),
+                                title: 'Delete this course permanently',
+                              },
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -663,6 +685,12 @@ export default function AdvancedCoursesAdmin({ tier = 'advanced' }: { tier?: 'ad
           </div>
         </div>
       )}
+
+      <CourseRosterSlideover
+        open={!!studentsPanelCourse}
+        onClose={() => setStudentsPanelCourse(null)}
+        course={studentsPanelCourse}
+      />
     </div>
   );
 }

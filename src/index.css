@@ -11,6 +11,17 @@ body {
   background-color: #f8fafc;
 }
 
+/* The installed app never refreshes on pull. The regular website keeps the
+   browser's native pull-to-refresh, so this only applies to the PWA's
+   standalone display mode. Chrome takes the viewport's overscroll from body,
+   not html, so both are covered here. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
 /* Enhance faded classes to be much darker and high contrast for excellent readability */
 .text-slate-400 {
   color: #475569 !important; /* Slate 600 - much darker than 400 */
@@ -54,3 +65,53 @@ body.template-modal-open nav {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+body.template-modal-open header {
+  transform: translateY(-100%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Fo: slide-over panel + overlay animations */
+@keyframes fo-slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes fo-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fo-sl-panel { animation: fo-slide-in-right 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.fo-sl-overlay { animation: fo-fade-in 0.2s ease; }
+
+/* CIYA paid enrollment stepper: animated connecting line */
+.ciya-step-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  transition: width 0.8s ease;
+}
+.ciya-step-fill.ciya-step-done { width: 100%; }
+.ciya-step-fill.ciya-step-active {
+  width: 45%;
+  animation: ciyaLineFlow 1.6s ease-in-out infinite;
+}
+@keyframes ciyaLineFlow {
+  0% { width: 8%; opacity: 0.55; }
+  50% { width: 65%; opacity: 1; }
+  100% { width: 8%; opacity: 0.55; }
+}
+
+/* Hide the app bottom navigation bar while a KYCB popup is open */
+body.ciya-modal-open .ciya-bottom-nav {
+  display: none !important;
+}
+
+/* Notification bell bottom splash */
+@keyframes fo-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.fo-splash-sheet { animation: fo-slide-up 0.28s cubic-bezier(0.16, 1, 0.3, 1); }

@@ -56,6 +56,8 @@ import { generateTimeBasedCode, verifyTimeBasedCode, getPasscodeSecondsLeft } fr
 import CIYAMembershipBadge from '../../components/CIYAMembershipBadge';
 
 import CustomDropdown from '../../components/CustomDropdown';
+import { showCiyaToast } from '../../components/CiyaToast';
+import CiyaBadgePreview from '../../components/CiyaBadgePreview';
 
 interface LockedSections {
   courses: boolean;
@@ -111,6 +113,10 @@ interface BeginnersSettings {
     whatsappNumber: string;
     secretPasscode: string;
   };
+    beginnerCourseSettings?: {
+      enabled?: boolean;
+      secretPasscode?: string;
+    };
   assignmentSettings: Record<string, AssignmentDaySetting>;
   unlockSettings?: Record<string, UnlockDaySetting>;
 }
@@ -133,6 +139,21 @@ const INITIAL_ASSIGNMENT_SETTING: AssignmentDaySetting = {
   disapproveComment: "Submission failed compliance checks. Please ensure you have met the minimum word counts and screenshot counts."
 };
 
+// Badge expiry in milliseconds, mirroring the student dashboard's expiry logic:
+// badgeExpiryDate if set, else badgePurchaseDate + 30 days, else 0 (unknown).
+const badgeExpiryMs = (u: any): number => {
+  let exp: any = u?.badgeExpiryDate;
+  if (exp && typeof exp === 'object' && typeof exp.seconds === 'number') exp = exp.seconds * 1000;
+  if (typeof exp === 'string') { const p = Date.parse(exp); exp = isNaN(p) ? 0 : p; }
+  if (typeof exp !== 'number') exp = 0;
+  if (!exp && u?.badgePurchaseDate) {
+    let p: any = u.badgePurchaseDate;
+    if (p && typeof p === 'object' && typeof p.seconds === 'number') p = p.seconds * 1000;
+    exp = typeof p === 'number' ? p + 30 * 24 * 60 * 60 * 1000 : 0;
+  }
+  return typeof exp === 'number' ? exp : 0;
+};
+
 export default function PortalLocksAdmin() {
   const [activeTab, setActiveTab] = useState<'locks' | 'beginners' | 'advanced' | 'approvals'>('locks');
   
@@ -152,7 +173,7 @@ export default function PortalLocksAdmin() {
   // Track unsaved changes to defer Firestore writes until manual Save Changes button is clicked
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const hasUnsavedChangesRef = React.useRef(false);
-  const dbStateRef = React.useRef<{ lockedSections: LockedSections; courseDaysLocks: Record<string, any>; beginnersSettings: BeginnersSettings; backendUrl: string } | null>(null);
+  const dbStateRef = React.useRef<{ lockedSections: LockedSections; courseDaysLocks: Record<string, any>; beginnersSettings: BeginnersSettings; backendUrl: string; waitingWhatsapp: string } | null>(null);
 
   // Tab 1: Portal Locks state
   const [lockedSections, setLockedSections] = useState<LockedSections>({
@@ -165,6 +186,7 @@ export default function PortalLocksAdmin() {
     blog: false,
   });
   const [backendUrl, setBackendUrl] = useState('');
+  const [waitingWhatsapp, setWaitingWhatsapp] = useState<string>('+2349042544355');
   const [courseDaysLocks, setCourseDaysLocks] = useState<Record<string, 'locked' | 'unlocked' | 'default'>>({});
   const [courses, setCourses] = useState<any[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -202,9 +224,14 @@ export default function PortalLocksAdmin() {
     return list;
   }, [allUsers]);
 
-  // Derived active badge owners (Approved and granted badge holders)
+  // Derived active badge owners (Approved badge holders still inside their 30-day
+  // window; expired badges drop off, matching what the student dashboard shows)
   const activeBadgeOwners = React.useMemo(() => {
-    const list = allUsers.filter(u => u.hasYearBadge === true);
+    const list = allUsers.filter(u => {
+      if (u.hasYearBadge !== true) return false;
+      const expMs = badgeExpiryMs(u);
+      return expMs > 0 && Date.now() <= expMs;
+    });
     list.sort((a, b) => {
       const nameA = (a.fullName || '').toLowerCase();
       const nameB = (b.fullName || '').toLowerCase();
@@ -257,14 +284,40 @@ export default function PortalLocksAdmin() {
     }
   }, []);
 
-  // Fetch users only when switching to Advanced or Approvals tabs
+  // Fetch users (with caching) when switching to the Advanced tab
   useEffect(() => {
-    if (activeTab === 'advanced' || activeTab === 'approvals') {
-      if (allUsers.length === 0) {
-        fetchAdminUsers(false);
-      }
+    if (activeTab === 'advanced' && allUsers.length === 0) {
+      fetchAdminUsers(false);
     }
   }, [activeTab, allUsers.length, fetchAdminUsers]);
+
+  // LIVE badge-approvals feed: while the Badge Portal & Members tab is open,
+  // subscribe to the users collection in real time so a student who pays shows
+  // up in the queue instantly, never from a stale localStorage snapshot.
+  useEffect(() => {
+    if (activeTab !== 'approvals') return;
+    setLoadingPending(true);
+    const unsub = onSnapshot(collection(db, 'users'), (snap) => {
+      const list: any[] = [];
+      snap.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
+      if (list.length > 0) {
+        setAllUsers(list);
+        try {
+          safeStorage.setItem('ciya_admin_cached_portallocks_users', JSON.stringify(list));
+        } catch {
+          // Cache write is best-effort only
+        }
+      }
+      setLoadingPending(false);
+    }, (err) => {
+      console.error("Badge approvals live listener error:", err);
+      setLoadingPending(false);
+    });
+    return () => {
+      unsub();
+      setLoadingPending(false);
+    };
+  }, [activeTab]);
 
   // Helper function to extract numerical millisecond timestamp from various Firestore / ISO date formats
   const getFirestoreTime = (timestamp: any): number => {
@@ -713,9 +766,9 @@ export default function PortalLocksAdmin() {
       requireForDay1: false,
       requireForDay4: true,
       price: 25000,
-      accountName: 'CIYA Academy International Ltd',
-      accountNumber: '1023948576',
-      bankName: 'United Bank for Africa (UBA)',
+      accountName: '',
+      accountNumber: '5070133907',
+      bankName: 'Moniepoint',
       benefitText: '• Unlocks Day 4 and Day 5 high-income curriculum\n• Professional Certificate of Completion (PDF/Print)\n• Dedicated Masterclass Discord / WhatsApp Group\n• Direct 1-on-1 Admin Priority assignment reviews',
       badgeImageUrl: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=500',
       whatsappNumber: '+2348123456789',
@@ -723,11 +776,15 @@ export default function PortalLocksAdmin() {
     advancedCourseSettings: {
       enabled: true,
       price: 50000,
-      accountName: 'CIYA Academy International Ltd',
-      accountNumber: '1023948576',
-      bankName: 'United Bank for Africa (UBA)',
+      accountName: '',
+      accountNumber: '5070133907',
+      bankName: 'Moniepoint',
       whatsappNumber: '+2349042544355',
       secretPasscode: 'CIYA_ADVANCED_PASSCODE_SECRET_2026',
+    },
+    beginnerCourseSettings: {
+      enabled: true,
+      secretPasscode: 'CIYA_BEGINNER_PASSCODE_SECRET_2026',
     },
     assignmentSettings: {
       'day-0': { ...INITIAL_ASSIGNMENT_SETTING, minChars: 50 },
@@ -798,9 +855,9 @@ export default function PortalLocksAdmin() {
             requireForDay1: data?.yearBadgeSettings?.requireForDay1 ?? false,
             requireForDay4: data?.yearBadgeSettings?.requireForDay4 ?? true,
             price: data?.yearBadgeSettings?.price ?? 25000,
-            accountName: data?.yearBadgeSettings?.accountName ?? 'CIYA Academy International Ltd',
-            accountNumber: data?.yearBadgeSettings?.accountNumber ?? '1023948576',
-            bankName: data?.yearBadgeSettings?.bankName ?? 'United Bank for Africa (UBA)',
+            accountName: data?.yearBadgeSettings?.accountName ?? '',
+            accountNumber: data?.yearBadgeSettings?.accountNumber ?? '5070133907',
+            bankName: data?.yearBadgeSettings?.bankName ?? 'Moniepoint',
             benefitText: data?.yearBadgeSettings?.benefitText ?? '• Unlocks Day 4 and Day 5 high-income curriculum\n• Professional Certificate of Completion (PDF/Print)\n• Dedicated Masterclass Discord / WhatsApp Group\n• Direct 1-on-1 Admin Priority assignment reviews',
             badgeImageUrl: data?.yearBadgeSettings?.badgeImageUrl ?? 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=500',
             whatsappNumber: data?.yearBadgeSettings?.whatsappNumber ?? '+2348123456789',
@@ -808,9 +865,9 @@ export default function PortalLocksAdmin() {
           advancedCourseSettings: {
             enabled: data?.advancedCourseSettings?.enabled ?? true,
             price: data?.advancedCourseSettings?.price ?? 50000,
-            accountName: data?.advancedCourseSettings?.accountName ?? 'CIYA Academy International Ltd',
-            accountNumber: data?.advancedCourseSettings?.accountNumber ?? '1023948576',
-            bankName: data?.advancedCourseSettings?.bankName ?? 'United Bank for Africa (UBA)',
+            accountName: data?.advancedCourseSettings?.accountName ?? '',
+            accountNumber: data?.advancedCourseSettings?.accountNumber ?? '5070133907',
+            bankName: data?.advancedCourseSettings?.bankName ?? 'Moniepoint',
             whatsappNumber: data?.advancedCourseSettings?.whatsappNumber ?? '+2349042544355',
             secretPasscode: data?.advancedCourseSettings?.secretPasscode ?? 'CIYA_ADVANCED_PASSCODE_SECRET_2026',
           },
@@ -836,11 +893,16 @@ export default function PortalLocksAdmin() {
           resolvedBackendUrl = window.location.origin;
         }
 
+        const wNum = typeof data?.waitingOnboardingWhatsapp === 'string' && data.waitingOnboardingWhatsapp.trim()
+          ? data.waitingOnboardingWhatsapp.trim()
+          : '+2349042544355';
+
         dbStateRef.current = {
           lockedSections: locks,
           courseDaysLocks: courseLocks,
           beginnersSettings: beginners,
-          backendUrl: resolvedBackendUrl
+          backendUrl: resolvedBackendUrl,
+          waitingWhatsapp: wNum
         };
 
         if (!hasUnsavedChangesRef.current) {
@@ -848,6 +910,7 @@ export default function PortalLocksAdmin() {
           setCourseDaysLocks(courseLocks);
           setBeginnersSettings(beginners);
           setBackendUrl(resolvedBackendUrl);
+          setWaitingWhatsapp(wNum);
           setHasUnsavedChanges(false);
         }
       }
@@ -974,6 +1037,7 @@ export default function PortalLocksAdmin() {
         lockedSections,
         courseDaysLocks,
         backendUrl,
+        waitingOnboardingWhatsapp: (waitingWhatsapp || '+2349042544355').trim(),
         quizzesOverrideMode: beginnersSettings.quizzesOverrideMode,
         timezone: beginnersSettings.timezone,
         triggerTime1: beginnersSettings.triggerTime1,
@@ -984,11 +1048,15 @@ export default function PortalLocksAdmin() {
         advancedCourseSettings: beginnersSettings.advancedCourseSettings || {
           enabled: true,
           price: 50000,
-          accountName: 'CIYA Academy International Ltd',
-          accountNumber: '1023948576',
-          bankName: 'United Bank for Africa (UBA)',
+          accountName: '',
+          accountNumber: '5070133907',
+          bankName: 'Moniepoint',
           whatsappNumber: '+2349042544355',
           secretPasscode: 'CIYA_ADVANCED_PASSCODE_SECRET_2026',
+        },
+        beginnerCourseSettings: beginnersSettings.beginnerCourseSettings || {
+          enabled: true,
+          secretPasscode: 'CIYA_BEGINNER_PASSCODE_SECRET_2026',
         },
         assignmentSettings: beginnersSettings.assignmentSettings,
         unlockSettings: beginnersSettings.unlockSettings || {},
@@ -1018,13 +1086,14 @@ export default function PortalLocksAdmin() {
         lockedSections,
         courseDaysLocks,
         beginnersSettings,
-        backendUrl
+        backendUrl,
+        waitingWhatsapp
       };
       
       setGradingLogs(prev => [`[SUCCESS ✅] Admin settings successfully committed to Firestore!`, ...prev]);
     } catch (err) {
       console.error("Failed to save admin settings:", err);
-      alert("Failed to save admin settings. Please try again.");
+      showCiyaToast("Failed to save admin settings. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -1037,6 +1106,7 @@ export default function PortalLocksAdmin() {
       setCourseDaysLocks(dbStateRef.current.courseDaysLocks);
       setBeginnersSettings(dbStateRef.current.beginnersSettings);
       setBackendUrl(dbStateRef.current.backendUrl || '');
+      setWaitingWhatsapp(dbStateRef.current.waitingWhatsapp || '+2349042544355');
       setHasUnsavedChanges(false);
       hasUnsavedChangesRef.current = false;
       setGradingLogs(prev => [`[DISCARDED ↩️] Restored draft settings to current cloud database state.`, ...prev]);
@@ -1292,11 +1362,27 @@ export default function PortalLocksAdmin() {
         ...(beginnersSettings.advancedCourseSettings || {
           enabled: true,
           price: 50000,
-          accountName: 'CIYA Academy International Ltd',
-          accountNumber: '1023948576',
-          bankName: 'United Bank for Africa (UBA)',
+          accountName: '',
+          accountNumber: '5070133907',
+          bankName: 'Moniepoint',
           whatsappNumber: '+2349042544355',
           secretPasscode: 'CIYA_ADVANCED_PASSCODE_SECRET_2026',
+        }),
+        [field]: value
+      }
+    };
+    setBeginnersSettings(updated);
+    setHasUnsavedChanges(true);
+    hasUnsavedChangesRef.current = true;
+  };
+
+  const handleUpdateBeginnerCourseSetting = (field: string, value: any) => {
+    const updated = {
+      ...beginnersSettings,
+      beginnerCourseSettings: {
+        ...(beginnersSettings.beginnerCourseSettings || {
+          enabled: true,
+          secretPasscode: 'CIYA_BEGINNER_PASSCODE_SECRET_2026',
         }),
         [field]: value
       }
@@ -1318,7 +1404,7 @@ export default function PortalLocksAdmin() {
       setGradingLogs(prev => [`[CLOUDINARY ✅] Badge image uploaded successfully: ${publicUrl}`, ...prev]);
     } catch (err: any) {
       console.error(err);
-      alert("Failed to upload image to Cloudinary. Please try again.");
+      showCiyaToast("Failed to upload image to Cloudinary. Please try again.");
     } finally {
       setUploadingImage(false);
     }
@@ -1527,6 +1613,33 @@ export default function PortalLocksAdmin() {
                 </div>
               );
             })}
+          </div>
+
+          {/* Waiting-Onboarding WhatsApp Number Card (isolated: affects ONLY the waiting-onboarding flow) */}
+          <div className="bg-gradient-to-br from-slate-50 to-slate-100/50 rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+            <div className="space-y-1.5">
+              <h2 className="text-sm md:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-emerald-500" />
+                Waiting-Onboarding WhatsApp Number
+              </h2>
+              <p className="text-xs text-slate-600 font-semibold leading-relaxed">
+                ONLY used by the waiting-onboarding form (the WhatsApp flow students use when no cohort is active). Changing it does NOT touch the Advanced class support number or any other WhatsApp number in the app.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[10px] uppercase font-black text-slate-500 mb-1.5 tracking-wider">Admissions WhatsApp Number</label>
+              <input
+                type="text"
+                placeholder="e.g., 2349042544355"
+                className="w-full bg-white border border-slate-200 text-slate-800 font-semibold text-xs rounded-xl p-3 outline-none focus:ring-1 focus:ring-emerald-500"
+                value={waitingWhatsapp}
+                onChange={(e) => {
+                  setWaitingWhatsapp(e.target.value);
+                  setHasUnsavedChanges(true);
+                  hasUnsavedChangesRef.current = true;
+                }}
+              />
+            </div>
           </div>
 
           {/* Netlify Production Backend URL Config Card */}
@@ -1951,7 +2064,7 @@ export default function PortalLocksAdmin() {
                       value={beginnersSettings.yearBadgeSettings.bankName || ''}
                       onChange={(e) => handleUpdateYearBadgeSetting('bankName', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-indigo-500"
-                      placeholder="e.g., United Bank for Africa (UBA)"
+                      placeholder="e.g., Moniepoint"
                     />
                   </div>
 
@@ -1962,7 +2075,7 @@ export default function PortalLocksAdmin() {
                       value={beginnersSettings.yearBadgeSettings.accountName || ''}
                       onChange={(e) => handleUpdateYearBadgeSetting('accountName', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-indigo-500"
-                      placeholder="e.g., CIYA Academy International Ltd"
+                      placeholder="e.g., Michael Ogunnaike"
                     />
                   </div>
 
@@ -1973,7 +2086,7 @@ export default function PortalLocksAdmin() {
                       value={beginnersSettings.yearBadgeSettings.accountNumber || ''}
                       onChange={(e) => handleUpdateYearBadgeSetting('accountNumber', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-indigo-500"
-                      placeholder="e.g., 1023948576"
+                      placeholder="e.g., 5070133907"
                     />
                   </div>
                 </div>
@@ -2561,10 +2674,10 @@ export default function PortalLocksAdmin() {
                     <label className="block text-[10px] font-black text-slate-600 uppercase tracking-wide">Bank Name</label>
                     <input
                       type="text"
-                      value={beginnersSettings.advancedCourseSettings?.bankName ?? 'United Bank for Africa (UBA)'}
+                      value={beginnersSettings.advancedCourseSettings?.bankName ?? 'Moniepoint'}
                       onChange={(e) => handleUpdateAdvancedCourseSetting('bankName', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-purple-500"
-                      placeholder="e.g., United Bank for Africa (UBA)"
+                      placeholder="e.g., Moniepoint"
                     />
                   </div>
 
@@ -2572,10 +2685,10 @@ export default function PortalLocksAdmin() {
                     <label className="block text-[10px] font-black text-slate-600 uppercase tracking-wide">Account Name</label>
                     <input
                       type="text"
-                      value={beginnersSettings.advancedCourseSettings?.accountName ?? 'CIYA Academy International Ltd'}
+                      value={beginnersSettings.advancedCourseSettings?.accountName ?? 'Michael Ogunnaike'}
                       onChange={(e) => handleUpdateAdvancedCourseSetting('accountName', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-purple-500"
-                      placeholder="e.g., CIYA Academy International Ltd"
+                      placeholder="e.g., Michael Ogunnaike"
                     />
                   </div>
 
@@ -2583,10 +2696,10 @@ export default function PortalLocksAdmin() {
                     <label className="block text-[10px] font-black text-slate-600 uppercase tracking-wide">Account Number</label>
                     <input
                       type="text"
-                      value={beginnersSettings.advancedCourseSettings?.accountNumber ?? '1023948576'}
+                      value={beginnersSettings.advancedCourseSettings?.accountNumber ?? '5070133907'}
                       onChange={(e) => handleUpdateAdvancedCourseSetting('accountNumber', e.target.value)}
                       className="w-full bg-white border border-slate-200 text-slate-900 font-bold text-xs rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-purple-500"
-                      placeholder="e.g., 1023948576"
+                      placeholder="e.g., 5070133907"
                     />
                   </div>
                 </div>
@@ -2626,6 +2739,36 @@ export default function PortalLocksAdmin() {
                   <AdminPasscodeConsole secret={beginnersSettings.advancedCourseSettings?.secretPasscode ?? 'CIYA_ADVANCED_PASSCODE_SECRET_2026'} />
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Beginner returning-student rotating passcode */}
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-6 text-left">
+            <div className="border-b pb-3 border-slate-100 space-y-2">
+              <h2 className="text-sm font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                <Settings className="w-4 h-4 text-purple-600" />
+                1b. Beginner Returning-Student Passcode
+              </h2>
+              <p className="text-[11px] text-slate-500 font-semibold leading-relaxed max-w-3xl">
+                Returning students unlocking another beginner course enter a rotating 6-digit passcode (same 15-minute rotation). The secret key below produces those passcodes.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-black text-slate-700 uppercase tracking-wide">🔑 Shared Secret Key</label>
+              <p className="text-[10px] text-slate-500 font-semibold leading-relaxed">
+                Changing this instantly invalidates old beginner passcodes.
+              </p>
+              <input
+                type="text"
+                value={beginnersSettings.beginnerCourseSettings?.secretPasscode ?? 'CIYA_BEGINNER_PASSCODE_SECRET_2026'}
+                onChange={(e) => handleUpdateBeginnerCourseSetting('secretPasscode', e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 text-slate-900 font-mono font-bold text-xs rounded-xl p-3 outline-none focus:ring-1 focus:ring-purple-500"
+                placeholder="Shared secret key"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="block text-xs font-black text-slate-700 uppercase tracking-wide">🕒 Real-Time Synchronized Passcodes Console</label>
+              <AdminPasscodeConsole secret={beginnersSettings.beginnerCourseSettings?.secretPasscode ?? 'CIYA_BEGINNER_PASSCODE_SECRET_2026'} />
             </div>
           </div>
 
@@ -3347,13 +3490,17 @@ export function YearBadgePaymentFlow({
   const finalPrice = price ?? yearBadgeSettings?.price ?? FRONTEND_YEAR_BADGE_SETTINGS.price;
   const [step, setStep] = useState<'landing' | 'setup_popup' | 'countdown' | 'confirming' | 'success'>('landing');
   
-  // 20 Minutes Countdown Timer State (1200 seconds)
-  const [timeLeft, setTimeLeft] = useState(1200);
+  // 5 Minutes Countdown Timer State (300 seconds)
+  const [timeLeft, setTimeLeft] = useState(300);
   const [timerActive, setTimerActive] = useState(false);
 
   // 10 Seconds Confirming Timer State
   const [confirmingTime, setConfirmingTime] = useState(10);
   const [confirmingProgress, setConfirmingProgress] = useState(100);
+
+  // Firestore write state for the payment request: the write fires the moment the
+  // student confirms payment, and its outcome decides what the confirming screen ends on.
+  const [badgeWriteState, setBadgeWriteState] = useState<'idle' | 'writing' | 'ok' | 'error'>('idle');
 
   // Countdown timer ticking effect
   useEffect(() => {
@@ -3380,40 +3527,15 @@ export function YearBadgePaymentFlow({
         });
       }, 1000);
     } else if (step === 'confirming' && confirmingTime === 0) {
-      // Transition immediately to Success to avoid any asynchronous blocking / infinite loop triggers!
-      setStep('success');
-
-      // Execute Firestore sync in the background
-      const completeVerification = async () => {
-        if (!isAdminSimulation && currentUser?.uid) {
-          try {
-            // Update the user profile document with PendingApproval status
-            const userRef = doc(db, 'users', currentUser.uid);
-            await updateDoc(userRef, {
-              badgePaymentRequestStatus: 'PendingApproval',
-              hasYearBadge: false, // Wait for admin approval
-              updatedAt: serverTimestamp()
-            });
-
-            // Update local state so it reflects immediately
-            if (setUserProfile && userProfile) {
-              const updated = {
-                ...userProfile,
-                badgePaymentRequestStatus: 'PendingApproval',
-                hasYearBadge: false
-              };
-              setUserProfile(updated);
-              safeStorage.setItem('ciya_cached_profile', JSON.stringify(updated));
-            }
-          } catch (err) {
-            console.error("Failed to write payment request status to Firestore:", err);
-          }
-        }
-      };
-      completeVerification();
+      // Only land on Success once the request is actually saved in Firestore.
+      // A failed write keeps the student here with a visible retry instead of
+      // faking a success and silently losing the request.
+      if (isAdminSimulation || badgeWriteState === 'ok') {
+        setStep('success');
+      }
     }
     return () => clearInterval(interval);
-  }, [step, confirmingTime, isAdminSimulation, currentUser, userProfile, setUserProfile]);
+  }, [step, confirmingTime, isAdminSimulation, currentUser, userProfile, setUserProfile, badgeWriteState]);
 
   // Formatter for countdown timer (MM:SS)
   const formatTime = (seconds: number) => {
@@ -3425,7 +3547,7 @@ export function YearBadgePaymentFlow({
   // Helper to copy account number
   const handleCopyText = (text: string) => {
     navigator.clipboard.writeText(text);
-    alert(`📋 Account details copied!`);
+    showCiyaToast(`📋 Account details copied!`);
   };
 
   const handleStartPurchase = () => {
@@ -3437,20 +3559,51 @@ export function YearBadgePaymentFlow({
   };
 
   const handleProceedPayment = () => {
-    setTimeLeft(1200); // 20 minutes reset
+    setTimeLeft(300); // 5 minutes reset
     setTimerActive(true);
     setStep('countdown');
+  };
+
+  // Saves the payment request to Firestore IMMEDIATELY when the student confirms
+  // payment, not after the cosmetic 10-second animation, so closing the modal or
+  // the app early can never lose the request. Failures surface with a retry.
+  const submitBadgeRequest = async () => {
+    if (isAdminSimulation || !currentUser?.uid) {
+      setBadgeWriteState('ok');
+      return;
+    }
+    setBadgeWriteState('writing');
+    try {
+      const userRef = doc(db, 'users', currentUser.uid);
+      await updateDoc(userRef, {
+        badgePaymentRequestStatus: 'PendingApproval',
+        hasYearBadge: false, // Wait for admin approval
+        badgePaymentRequestDate: Date.now(),
+        updatedAt: serverTimestamp()
+      });
+      if (setUserProfile && userProfile) {
+        const updated = {
+          ...userProfile,
+          badgePaymentRequestStatus: 'PendingApproval',
+          hasYearBadge: false,
+          badgePaymentRequestDate: Date.now()
+        };
+        setUserProfile(updated);
+        safeStorage.setItem('ciya_cached_profile', JSON.stringify(updated));
+      }
+      setBadgeWriteState('ok');
+    } catch (err) {
+      console.error("Failed to write payment request status to Firestore:", err);
+      setBadgeWriteState('error');
+    }
   };
 
   const handleIHavePaid = () => {
     setConfirmingTime(10);
     setConfirmingProgress(100);
+    setBadgeWriteState('idle');
     setStep('confirming');
-  };
-
-  const handleTryAgain = () => {
-    setTimerActive(false);
-    setStep('landing');
+    submitBadgeRequest();
   };
 
   // Log messages for interbank processing
@@ -3478,20 +3631,11 @@ export function YearBadgePaymentFlow({
       {step === 'landing' && (
         <div className="space-y-6 animate-fadeIn">
           <div className="text-center space-y-2">
-            <div className="mx-auto w-20 h-20 rounded-2xl overflow-hidden bg-slate-50 border border-slate-200 flex items-center justify-center p-1">
-              {yearBadgeSettings?.badgeImageUrl ? (
-                <img
-                  src={yearBadgeSettings.badgeImageUrl}
-                  alt="Badge Icon"
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="text-4xl">🏅</span>
-              )}
+            <div className="w-full max-w-[360px] mx-auto">
+              <CiyaBadgePreview userProfile={userProfile} />
             </div>
             <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
-              🏅 CIYA Academy Membership Badge
+              🏅 CIY Academy Membership Badge
             </span>
             <h4 className="text-base md:text-lg font-black text-slate-900 tracking-tight leading-snug">
               Unlock Elite Curriculum, Priority Reviews & Badging!
@@ -3499,9 +3643,9 @@ export function YearBadgePaymentFlow({
           </div>
 
           {/* Benefits Section */}
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-            <span className="block text-[10px] font-black uppercase text-amber-800 tracking-wider">Perks & Benefits of the badge:</span>
-            <div className="text-xs font-semibold text-slate-700 leading-relaxed space-y-2 whitespace-pre-wrap">
+          <div className="bg-slate-50 p-5 rounded-xl border border-slate-100 space-y-4">
+            <span className="block text-xs font-black uppercase text-amber-800 tracking-wider">Perks & Benefits of the badge:</span>
+            <div className="text-sm font-semibold text-slate-700 leading-loose whitespace-pre-wrap">
               {yearBadgeSettings?.benefitText || (
                 <>
                   • Unlocks Day 4 and Day 5 high-income curriculum<br />
@@ -3516,7 +3660,6 @@ export function YearBadgePaymentFlow({
           {/* Price and Trigger Button */}
           <div className="pt-4 border-t border-slate-150 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">One-time Investment</span>
               <span className="text-lg font-black text-slate-900">₦{finalPrice.toLocaleString()}</span>
             </div>
 
@@ -3549,22 +3692,22 @@ export function YearBadgePaymentFlow({
           <div className="bg-slate-900 text-white rounded-2xl p-5 space-y-4 border border-slate-800 font-sans shadow-md">
             <div className="space-y-1">
               <span className="text-[9px] uppercase tracking-widest text-slate-400 font-extrabold block">Bank Name</span>
-              <p className="text-sm font-extrabold text-white">{yearBadgeSettings?.bankName || 'United Bank for Africa (UBA)'}</p>
+              <p className="text-sm font-extrabold text-white">{yearBadgeSettings?.bankName || 'Moniepoint'}</p>
             </div>
             
             <div className="space-y-1">
               <span className="text-[9px] uppercase tracking-widest text-slate-400 font-extrabold block">Account Name</span>
-              <p className="text-sm font-extrabold text-white">{yearBadgeSettings?.accountName || 'CIYA Academy International Ltd'}</p>
+              <p className="text-sm font-extrabold text-white">{yearBadgeSettings?.accountName || 'Michael Ogunnaike'}</p>
             </div>
 
             <div className="space-y-1 flex justify-between items-center bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
               <div>
                 <span className="text-[8px] uppercase tracking-widest text-teal-400 font-extrabold block">Account Number</span>
-                <p className="text-base font-mono font-black text-white">{yearBadgeSettings?.accountNumber || '1023948576'}</p>
+                <p className="text-base font-mono font-black text-white">{yearBadgeSettings?.accountNumber || '5070133907'}</p>
               </div>
               <button
                 type="button"
-                onClick={() => handleCopyText(yearBadgeSettings?.accountNumber || '1023948576')}
+                onClick={() => handleCopyText(yearBadgeSettings?.accountNumber || '5070133907')}
                 className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 border-0 rounded text-[10px] text-teal-300 font-mono font-black uppercase tracking-wide cursor-pointer select-none"
               >
                 Copy
@@ -3573,7 +3716,7 @@ export function YearBadgePaymentFlow({
           </div>
 
           <div className="p-4 bg-amber-50 text-amber-900 border border-amber-200/50 rounded-xl text-xs font-semibold leading-relaxed">
-            💡 Clicking <strong>"Proceed to Make Payment"</strong> generates a temporary secure transaction session. Make the transfer within 20 minutes to prevent the account link from expiring.
+            💡 Clicking <strong>"Proceed to Make Payment"</strong> generates a temporary secure transaction session. Make the transfer within 5 minutes to prevent the account link from expiring.
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-150">
@@ -3582,7 +3725,7 @@ export function YearBadgePaymentFlow({
               onClick={handleDecline}
               className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase rounded-lg border-0 cursor-pointer"
             >
-              Decline & Go Back
+              Back
             </button>
             <button
               type="button"
@@ -3612,7 +3755,7 @@ export function YearBadgePaymentFlow({
                 </div>
                 
                 <p className="text-xs text-red-500 font-extrabold max-w-sm mx-auto leading-relaxed">
-                  Make your transfer of <strong>₦{finalPrice.toLocaleString()}</strong> to the account below within 20 minutes. After 20 minutes, this temporary account expires and cannot be verified automatically.
+                  Make your transfer of <strong>₦{finalPrice.toLocaleString()}</strong> to the account below within 5 minutes. After 5 minutes, this temporary account expires and cannot be verified automatically.
                 </p>
               </div>
 
@@ -3621,22 +3764,22 @@ export function YearBadgePaymentFlow({
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-[9px] uppercase font-black text-slate-400">Bank</span>
-                    <p className="font-extrabold text-slate-800">{yearBadgeSettings?.bankName || 'United Bank for Africa (UBA)'}</p>
+                    <p className="font-extrabold text-slate-800">{yearBadgeSettings?.bankName || 'Moniepoint'}</p>
                   </div>
                   <div>
                     <span className="text-[9px] uppercase font-black text-slate-400">Account Name</span>
-                    <p className="font-extrabold text-slate-800 truncate">{yearBadgeSettings?.accountName || 'CIYA Academy'}</p>
+                    <p className="font-extrabold text-slate-800 truncate">{yearBadgeSettings?.accountName || 'CIY Academy'}</p>
                   </div>
                 </div>
                 
                 <div className="flex items-center justify-between bg-white p-3 border border-slate-150 rounded-xl">
                   <div>
                     <span className="text-[8px] uppercase font-black text-indigo-500">Account Number</span>
-                    <p className="font-mono font-black text-slate-900 text-sm">{yearBadgeSettings?.accountNumber || '1023948576'}</p>
+                    <p className="font-mono font-black text-slate-900 text-sm">{yearBadgeSettings?.accountNumber || '5070133907'}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleCopyText(yearBadgeSettings?.accountNumber || '1023948576')}
+                    onClick={() => handleCopyText(yearBadgeSettings?.accountNumber || '5070133907')}
                     className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-black text-[10px] rounded border-0 cursor-pointer"
                   >
                     Copy
@@ -3646,13 +3789,6 @@ export function YearBadgePaymentFlow({
 
               {/* Confirm Buttons */}
               <div className="flex flex-col sm:flex-row gap-2 pt-4 border-t border-slate-150">
-                <button
-                  type="button"
-                  onClick={handleTryAgain}
-                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-xl border-0 cursor-pointer"
-                >
-                  I will try again
-                </button>
                 <button
                   type="button"
                   onClick={handleIHavePaid}
@@ -3668,7 +3804,7 @@ export function YearBadgePaymentFlow({
               <div className="space-y-1">
                 <h5 className="font-black text-slate-900 text-base">Temporary Account Expired!</h5>
                 <p className="text-xs text-slate-500 font-semibold max-w-sm mx-auto leading-relaxed">
-                  Your 20-minute transfer session has expired. The account number has been cycled. Please restart to generate a fresh transaction session.
+                  Your 5-minute transfer session has expired. The account number has been cycled. Please restart to generate a fresh transaction session.
                 </p>
               </div>
               <button
@@ -3690,12 +3826,11 @@ export function YearBadgePaymentFlow({
           <div 
             onClick={() => {
               setConfirmingTime(0);
-              setStep('success');
             }}
             className="relative w-24 h-24 mx-auto flex flex-col items-center justify-center bg-indigo-50 hover:bg-indigo-100 active:scale-95 transition-all rounded-full border-2 border-indigo-200 shadow-inner cursor-pointer"
             title="Click to force skip"
           >
-            <span className="text-2xl font-black font-mono text-indigo-650">{confirmingTime}s</span>
+            <span className="text-3xl font-black font-mono text-indigo-800">{confirmingTime}s</span>
             <span className="text-[9px] font-black uppercase text-indigo-400 tracking-wider">Skip ⚡</span>
           </div>
 
@@ -3711,18 +3846,25 @@ export function YearBadgePaymentFlow({
               />
             </div>
 
-            <div className="pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmingTime(0);
-                  setStep('success');
-                }}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-black uppercase rounded-xl border-0 cursor-pointer transition-all duration-150 active:scale-95"
-              >
-                Force Skip Countdown & Verify ⚡
-              </button>
-            </div>
+            {badgeWriteState === 'error' && (
+              <div className="pt-5 space-y-3">
+                <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  ⚠️ We couldn't save your payment request. Check your internet connection and try again.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => submitBadgeRequest()}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black uppercase rounded-xl border-0 cursor-pointer transition-all duration-150 active:scale-95"
+                >
+                  Retry Save
+                </button>
+              </div>
+            )}
+
+            {badgeWriteState === 'writing' && (
+              <p className="text-[11px] text-slate-500 font-semibold">💾 Saving your request...</p>
+            )}
+
           </div>
         </div>
       )}
@@ -3740,8 +3882,6 @@ export function YearBadgePaymentFlow({
               Your payment verification request for <strong>₦{finalPrice.toLocaleString()}</strong> has been submitted.
             </p>
             <div className="p-4 bg-indigo-50 border border-indigo-100 rounded-2xl text-xs text-slate-700 font-semibold leading-relaxed max-w-md mx-auto space-y-2 text-left">
-              <p className="font-bold text-indigo-900 uppercase">⚠️ Manual Verification Pending:</p>
-              <p>Your CIYA Membership Badge is <strong>not yet active</strong>. An administrator must manually verify your bank transfer ledger entry before your account can be approved.</p>
               <p className="bg-white p-3 rounded-xl border border-indigo-100 text-[11px] font-bold text-slate-800">
                 📢 <strong>Action Required:</strong> Click the WhatsApp button below to message the administrator and <strong>forward your bank transfer payment receipt</strong>.
               </p>

@@ -3,12 +3,14 @@ import { useEffect, useState, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { isMobileBrowser } from './utils/courseServer';
 import Home from './pages/Home';
 import StudentDashboard from './pages/StudentDashboard';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminManagement from './pages/admin/AdminManagement';
 import CoursesHub from './pages/admin/CoursesHub';
 import MasterclassCoursesAdmin from './pages/admin/MasterclassCoursesAdmin';
+import PaidRequestsPanel from './pages/admin/PaidRequestsPanel';
 import CourseStudentsAdmin from './pages/admin/CourseStudentsAdmin';
 import CourseEdit from './pages/admin/CourseEdit';
 import UsersAdmin from './pages/admin/UsersAdmin';
@@ -22,18 +24,19 @@ import BlogAdmin from './pages/admin/BlogAdmin';
 import LeaderboardAdmin from './pages/admin/LeaderboardAdmin';
 import BuzzGroupsAdmin from './pages/admin/BuzzGroupsAdmin';
 import Onboarding from './pages/Onboarding';
+import ChangePassword from './pages/ChangePassword';
 import WaitingOnboarding from './pages/WaitingOnboarding';
 import GetStarted from './pages/GetStarted';
+import PaidEnroll from './pages/PaidEnroll';
 import PastCohortProjects from './pages/PastCohortProjects';
 import { BrandedAlertContainer } from './components/BrandedAlert';
 import { safeStorage } from './utils/safeStorage';
-import { usePWAInstall } from './hooks/usePWAInstall';
+import CiyaToast from './components/CiyaToast';
 
 function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
   const locationRef = useRef(location.pathname);
-  const { needRefresh, updateServiceWorker } = usePWAInstall();
   const [user, setUser] = useState<any>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
@@ -45,16 +48,6 @@ function AppContent() {
     });
     return () => unsub();
   }, []);
-
-  // Handle Updates: 
-  // - Unauthenticated users (Landing Page): Auto-refresh immediately for latest version
-  // - Authenticated users (Dashboard): Rely on the "Update Available" amber button
-  useEffect(() => {
-    if (!isAuthLoading && needRefresh && !user) {
-      console.log('[PWA] Unauthenticated user detected on update. Auto-refreshing...');
-      updateServiceWorker();
-    }
-  }, [needRefresh, user, isAuthLoading, updateServiceWorker]);
 
   // Enhanced Update Detection: Check on focus, visibility change, and interval
   useEffect(() => {
@@ -120,7 +113,16 @@ function AppContent() {
         safeStorage.removeItem('ciya_last_visited_path');
         return;
       }
-      
+
+      // A phone browser never resumes into the dashboard, even when the
+      // app's session is shared on this device: the website stays the
+      // website. Desktop browsers and the installed app resume normally.
+      const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+      if (savedPath.startsWith('/dashboard') && isMobileBrowser() && !isStandaloneApp) {
+        safeStorage.removeItem('ciya_last_visited_path');
+        return;
+      }
+
       navigate(savedPath, { replace: true });
     }
   }, [navigate]);
@@ -188,16 +190,18 @@ function AppContent() {
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<StudentDashboard />} />
         <Route path="/get-started" element={<GetStarted />} />
+        <Route path="/paid-enroll" element={<PaidEnroll />} />
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/waitingonboarding" element={<WaitingOnboarding />} />
+        <Route path="/change-password" element={<ChangePassword />} />
         <Route path="/projects" element={<PastCohortProjects />} />
         <Route path="/past-cohort-projects" element={<PastCohortProjects />} />
         <Route path="/kycb" element={<ClientKycbForm />} />
 
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<CoursesHub />} />
-          <Route path="advanced-courses" element={<CoursesHub />} />
-          <Route path="masterclass-courses" element={<MasterclassCoursesAdmin />} />
+          <Route path="advanced-courses" element={<><PaidRequestsPanel tier="advanced" /><CoursesHub /></>} />
+          <Route path="masterclass-courses" element={<><PaidRequestsPanel tier="masterclass" /><MasterclassCoursesAdmin /></>} />
           <Route path="course/:id" element={<CourseEdit />} />
           <Route path="users" element={<UsersAdmin />} />
           <Route path="admins" element={<AdminManagement />} />
@@ -220,8 +224,11 @@ function AppContent() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
+    <>
+      <CiyaToast />
+      <BrowserRouter>
+        <AppContent />
+      </BrowserRouter>
+    </>
   );
 }

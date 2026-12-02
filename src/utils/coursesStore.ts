@@ -1,10 +1,37 @@
 import { Course } from '../types';
 import { safeStorage } from './safeStorage';
+import { saveCourseDrafts, deleteServerCourse, fetchAdminWorkingCopies } from './courseServer';
 import staticCourses from '../data/courses.json';
 import staticAdvancedCourses from '../data/advanced_courses.json';
 
 // Broadcast channel/event for synchronizing across component mounts or active sessions
 const BROADCAST_EVENT = 'ciya_courses_updated';
+
+
+// Fire-and-forget auto-save of working copies to the protected drafts store.
+// Admin edits survive cache clears and follow them across devices; the
+// student-facing published copy only moves when an admin presses Publish.
+// Failures are logged, never thrown: saving locally always succeeds first.
+let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingDrafts: Course[] = [];
+function draftQuietly(courses: Course[]): void {
+  if (!Array.isArray(courses) || courses.length === 0) return;
+  const byId = new Map(pendingDrafts.map((c) => [c.id!, c]));
+  courses.forEach((c) => { if (c?.id) byId.set(c.id!, c); });
+  pendingDrafts = Array.from(byId.values());
+  if (draftSaveTimer) clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(() => {
+    const batch = pendingDrafts;
+    pendingDrafts = [];
+    draftSaveTimer = null;
+    saveCourseDrafts(batch)
+      .then((r) => {
+        if (r.ok) console.log(`[course-store] auto-saved ${r.saved} draft(s) to Cloudinary${r.skipped ? ` (${r.skipped} skipped, no lesson content)` : ''}.`);
+        else console.warn('[course-store] draft save failed:', r.error || 'unknown error');
+      })
+      .catch((e) => console.warn('[course-store] draft save error:', e));
+  }, 2000);
+}
 
 // Helper to safely parse dates / Firestore timestamps to ISO string
 function parseDate(val: any): string {
@@ -141,6 +168,8 @@ export const coursesStore = {
         .catch(err => {
           console.warn("Unable to save advanced_courses.json on disk:", err);
         });
+
+        draftQuietly(courses);
       }
       return Promise.resolve();
     } catch (e) {
@@ -195,6 +224,8 @@ export const coursesStore = {
         .catch(err => {
           console.warn("Unable to save advanced_courses.json on disk:", err);
         });
+
+        draftQuietly([...standard, ...advanced]);
       }
       return Promise.resolve();
     } catch (e) {
@@ -268,7 +299,7 @@ export const coursesStore = {
       console.warn("Error caching deleted course ID:", e);
     }
 
-    return this.saveAll([...filteredStandard, ...filteredAdvanced]);
+    return this.saveAll([...filteredStandard, ...filteredAdvanced]).then(() => deleteServerCourse(courseId).catch(() => false));
   },
 
   cloneCourse(course: Course, newTitle: string): Promise<Course> {
@@ -315,6 +346,30 @@ export const coursesStore = {
       const current = this.getStandardCoursesOnly();
       current.push(cloned);
       return this.saveAll([...current, ...this.getAdvancedCourses()]).then(() => cloned);
+    }
+  },
+
+  // Merge the latest published copy of course(s) fetched from the protected
+  // Cloudinary store into the local caches and broadcast the update.
+  upsertFromServer(courses: Course[]): void {
+    if (!Array.isArray(courses) || courses.length === 0) return;
+    const standard = this.getStandardCoursesOnly();
+    const advanced = this.getAdvancedCourses();
+    courses.forEach((c) => {
+      const norm = normalizeCourse(c);
+      const isAdvanced = norm.tier === 'advanced' || norm.tier === 'masterclass' || norm.level === 'Advanced' || norm.level === 'Masterclass';
+      if (isAdvanced) {
+        const i = advanced.findIndex((x) => x.id === norm.id);
+        if (i >= 0) advanced[i] = norm; else advanced.push(norm);
+      } else {
+        const i = standard.findIndex((x) => x.id === norm.id);
+        if (i >= 0) standard[i] = norm; else standard.push(norm);
+      }
+    });
+    safeStorage.setItem('ciya_frontend_courses', JSON.stringify(standard));
+    safeStorage.setItem('ciya_frontend_advanced_courses', JSON.stringify(advanced));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(BROADCAST_EVENT, { detail: [...standard, ...advanced] }));
     }
   },
 
@@ -422,6 +477,10 @@ if (typeof window !== 'undefined') {
             if (serverVideoCount > localVideoCount) {
               // Server has richer video content - retain server course
               standardMap.set(c.id!, existing);
+            } else if (localVideoCount > serverVideoCount) {
+              // The local copy carries hydrated lesson content a bundled stub
+              // copy lacks; never downgrade it back to the stub.
+              standardMap.set(c.id!, c);
             } else {
               // Apply smart Day 4/5 merging if needed
               const localDay4 = c.days?.find(d => d.dayNumber === 4);
@@ -463,9 +522,13 @@ if (typeof window !== 'undefined') {
               advancedMap.set(c.id!, c);
             }
           } else {
+            const serverVideoCount = existing.days?.reduce((acc, d) => acc + (d.videos?.length || 0), 0) || 0;
+            const localVideoCount = c.days?.reduce((acc, d) => acc + (d.videos?.length || 0), 0) || 0;
             const localTime = new Date(c.updatedAt || 0).getTime();
             const serverTime = new Date(existing.updatedAt || 0).getTime();
-            if (localTime > serverTime) {
+            if (localVideoCount > serverVideoCount) {
+              advancedMap.set(c.id!, c);
+            } else if (localTime > serverTime) {
               advancedMap.set(c.id!, c);
             }
           }
@@ -496,6 +559,18 @@ if (typeof window !== 'undefined') {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ courses: finalAdvanced })
       }).catch(() => {});
+
+
+      // Admins: pull the full course content (days, lessons, assignments) from the
+      // protected Cloudinary store so editing never depends on bundled copies.
+      // Students get their own copies hydrated per course in the dashboard.
+      try {
+        const adminCourses = await fetchAdminWorkingCopies();
+        if (adminCourses.length > 0) {
+          coursesStore.upsertFromServer(adminCourses);
+          console.log(`[course-store] hydrated ${adminCourses.length} course(s) from the store (admin).`);
+        }
+      } catch (e) {}
 
     } catch (err) {
       console.error("Critical error during courses synchronization startup:", err);

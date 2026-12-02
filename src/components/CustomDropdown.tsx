@@ -17,6 +17,8 @@ interface CustomDropdownProps {
   className?: string;
   disabled?: boolean;
   theme?: 'light' | 'dark' | 'indigo' | 'teal' | 'amber';
+  openUp?: boolean;
+  footer?: React.ReactNode;
 }
 
 export default function CustomDropdown({
@@ -26,7 +28,9 @@ export default function CustomDropdown({
   placeholder = 'Select option',
   className = '',
   disabled = false,
-  theme = 'light'
+  theme = 'light',
+  openUp = false,
+  footer
 }: CustomDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -95,7 +99,7 @@ export default function CustomDropdown({
       >
         <div className="flex items-center gap-2 truncate">
           {selectedOption?.icon}
-          <span className="truncate">{selectedOption?.label || placeholder}</span>
+          <span className="truncate">{selectedOption?.label || value || placeholder}</span>
         </div>
         <ChevronDown className={`w-4 h-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
@@ -103,10 +107,10 @@ export default function CustomDropdown({
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: openUp ? 10 : -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className={`absolute z-50 w-full mt-2 rounded-xl border overflow-hidden py-1 max-h-[300px] overflow-y-auto ${themeClasses.menu}`}
+            exit={{ opacity: 0, y: openUp ? 10 : -10 }}
+            className={`absolute z-50 w-full ${openUp ? 'bottom-full mb-2' : 'mt-2'} rounded-xl border py-1 max-h-[60vh] overflow-y-auto overscroll-contain ${themeClasses.menu}`}
           >
             {options.length === 0 ? (
               <div className="px-4 py-3 text-xs text-slate-400 italic text-center">No options available</div>
@@ -128,6 +132,9 @@ export default function CustomDropdown({
                   {value === option.value && <Check className="w-3.5 h-3.5" />}
                 </div>
               ))
+            )}
+            {footer && (
+              <div className="border-t border-slate-100 mt-1 px-2 py-1.5">{footer}</div>
             )}
           </motion.div>
         )}

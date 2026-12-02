@@ -26,7 +26,8 @@ import {
   onValue, 
   onDisconnect, 
   runTransaction,
-  serverTimestamp as rtdbTimestamp 
+  serverTimestamp as rtdbTimestamp, 
+  increment as rtdbIncrement 
 } from 'firebase/database';
 import { db, rtdb, auth } from '../firebase';
 import { safeStorage } from '../utils/safeStorage';
@@ -48,6 +49,9 @@ export interface BuzzGroup {
   ownerUid?: string;
   isProOnly?: boolean;
   isAdminOnly?: boolean;
+  rules?: string; // Group rules & regulations shown before joining (admin editable)
+  postCooldownSeconds?: number; // Students must wait this long between posts (seconds). Admins are never limited
+  members?: Record<string, number>; // uid -> joinedAt ms. Students must join before seeing content
 }
 
 export interface BuzzMessage {
@@ -71,6 +75,22 @@ export interface BuzzMessage {
   };
   starredBy?: Record<string, boolean>;
   starredAt?: number;
+  commentsCount?: number; // number of comments posted on this message
+}
+
+export interface BuzzComment {
+  id: string;
+  messageId: string;
+  groupId: string;
+  senderUid: string;
+  senderName: string;
+  senderEmail: string;
+  senderPhoto?: string;
+  isAdmin?: boolean;
+  text: string;
+  imageUrl?: string; // comments support text and images only (no videos)
+  timestamp: number;
+  reactions?: Record<string, string>; // uid -> emoji, mirrors message reactions
 }
 
 export interface OnlineUser {
@@ -81,6 +101,7 @@ export interface OnlineUser {
   status: 'online' | 'offline';
   lastSeen: number;
   currentGroupId?: string;
+  role?: 'admin' | 'student';
 }
 
 const DEFAULT_SEED_GROUPS: BuzzGroup[] = [
@@ -189,10 +210,15 @@ export function subscribeToGroups(
       return;
     }
 
-    const list: BuzzGroup[] = Object.keys(data).map(id => ({
-      ...data[id],
-      id
-    })).filter((g) => {
+    const list: BuzzGroup[] = Object.keys(data).map(id => {
+      const g = { ...data[id], id } as BuzzGroup;
+      // Guard against malformed counters (e.g. a sentinel object stored by an older bug):
+      // membersCount must always render as a number or fall back to the members map.
+      if (g.membersCount !== undefined && typeof g.membersCount !== 'number') {
+        g.membersCount = g.members ? Object.keys(g.members).length : 1;
+      }
+      return g;
+    }).filter((g) => {
       if (g.isPersonal) return g.ownerUid === currentUid;
       return true; 
     });
@@ -231,7 +257,6 @@ export async function ensurePersonalGroup(uid: string, name: string): Promise<vo
       name: 'You',
       description: 'Store and save important info relating to your studies.',
       category: 'Personal',
-      imageUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400&q=80',
       allowStudentsChat: true,
       createdAt: Date.now(),
       membersCount: 1,
@@ -260,7 +285,10 @@ export async function createBuzzGroup(group: Omit<BuzzGroup, 'id' | 'createdAt'>
   };
 
   if (rtdb) {
-    await set(ref(rtdb, `buzz_groups/${newGroupId}`), groupData);
+    // cleanObject strips undefined fields (an empty image URL, rules or a
+    // 0-minute post cooldown): the Realtime Database rejects any write that
+    // carries an undefined value with "value argument contains undefined".
+    await set(ref(rtdb, `buzz_groups/${newGroupId}`), cleanObject(groupData));
   }
 
   localGroupsCache = [groupData, ...localGroupsCache];
@@ -294,10 +322,42 @@ export async function deleteBuzzGroup(groupId: string): Promise<void> {
   if (rtdb) {
     await remove(ref(rtdb, `buzz_groups/${groupId}`));
     await remove(ref(rtdb, `buzz_messages/${groupId}`));
+    // Comment threads are part of the group's chat history; clear them too.
+    try {
+      await remove(ref(rtdb, `buzz_comments/${groupId}`));
+    } catch (e) {
+      console.warn('deleteBuzzGroup: comment history cleanup skipped:', e);
+    }
   }
 
   localGroupsCache = localGroupsCache.filter((g) => g.id !== groupId);
   safeStorage.setItem('ciya_buzz_rtdb_groups_cache', JSON.stringify(localGroupsCache));
+}
+
+/**
+ * Joins a student into a Buzz group (membership gate).
+ * Students must join before they can see a group's conversation or send messages.
+ * Uses a transaction so double-joins never inflate the member count.
+ */
+export async function joinBuzzGroup(groupId: string, uid: string): Promise<void> {
+  if (!rtdb || !groupId || !uid) return;
+  const memberRef = ref(rtdb, `buzz_groups/${groupId}/members/${uid}`);
+  const result = await runTransaction(memberRef, (current) => {
+    if (current) return undefined; // already a member, abort
+    return Date.now();
+  });
+  if (result.committed) {
+    try {
+      await update(ref(rtdb, `buzz_groups/${groupId}`), { membersCount: rtdbIncrement(1) });
+    } catch (e) {}
+    const now = Date.now();
+    localGroupsCache = localGroupsCache.map((g) =>
+      g.id === groupId
+        ? { ...g, members: { ...(g.members || {}), [uid]: now }, membersCount: (g.membersCount || 0) + 1 }
+        : g
+    );
+    safeStorage.setItem('ciya_buzz_rtdb_groups_cache', JSON.stringify(localGroupsCache));
+  }
 }
 
 /**
@@ -543,7 +603,8 @@ export function subscribeToStarredMessages(
 }
 export function initUserPresence(
   user: { uid: string; name: string; email: string; photoUrl?: string },
-  activeGroupId?: string
+  activeGroupId?: string,
+  opts?: { isAdmin?: boolean; keepOnlineOnCleanup?: boolean }
 ): () => void {
   if (!user.uid) return () => {};
 
@@ -556,7 +617,8 @@ export function initUserPresence(
       photoUrl: user.photoUrl,
       status: 'online',
       lastSeen: Date.now(),
-      currentGroupId: activeGroupId
+      currentGroupId: activeGroupId,
+      role: opts?.isAdmin ? 'admin' : 'student'
     };
     safeStorage.setItem('ciya_current_presence', JSON.stringify(onlineItem));
   } catch (e) {}
@@ -582,19 +644,31 @@ export function initUserPresence(
             photoUrl: user.photoUrl || '',
             status: 'online',
             lastSeen: Date.now(),
-            currentGroupId: activeGroupId || null
+            currentGroupId: activeGroupId || null,
+            role: opts?.isAdmin ? 'admin' : 'student'
           }).catch(() => {});
         } catch (e) {}
       }
     }, () => {});
 
+    // Keep lastSeen fresh so an app left open does not age out of the
+    // "active within the last 10 minutes" window the online list uses.
+    const heartbeat = setInterval(() => {
+      try {
+        update(userPresenceRef, { lastSeen: Date.now() }).catch(() => {});
+      } catch (e) {}
+    }, 4 * 60 * 1000);
+
     return () => {
       try {
+        clearInterval(heartbeat);
         unsubscribe();
-        set(userPresenceRef, {
-          status: 'offline',
-          lastSeen: Date.now()
-        }).catch(() => {});
+        if (!opts?.keepOnlineOnCleanup) {
+          set(userPresenceRef, {
+            status: 'offline',
+            lastSeen: Date.now()
+          }).catch(() => {});
+        }
       } catch (e) {}
     };
   } catch (e) {
@@ -606,16 +680,10 @@ export function initUserPresence(
  * Subscribes to the list of online students across the academy with robust fallback.
  */
 export function subscribeToOnlineUsers(callback: (users: OnlineUser[]) => void): () => void {
-  const fallbackList: OnlineUser[] = [
-    { uid: 'u1', name: 'Amina Bello', email: 'amina@ciya.academy', status: 'online', lastSeen: Date.now() },
-    { uid: 'u2', name: 'David Kalu', email: 'david@ciya.academy', status: 'online', lastSeen: Date.now() },
-    { uid: 'u3', name: 'Emmanuel O.', email: 'emmanuel@ciya.academy', status: 'online', lastSeen: Date.now() },
-    { uid: 'u4', name: 'Grace Adeyemi', email: 'grace@ciya.academy', status: 'online', lastSeen: Date.now() },
-    { uid: 'u5', name: 'Zainab Ibrahim', email: 'zainab@ciya.academy', status: 'online', lastSeen: Date.now() }
-  ];
-
+  // Live data only: no placeholder list. When nobody is online the list is
+  // empty, which is the honest reading of "Active Students Online".
   if (!rtdb) {
-    callback(fallbackList);
+    callback([]);
     return () => {};
   }
 
@@ -626,7 +694,7 @@ export function subscribeToOnlineUsers(callback: (users: OnlineUser[]) => void):
       (snapshot) => {
         const data = snapshot.val();
         if (!data) {
-          callback(fallbackList);
+          callback([]);
           return;
         }
 
@@ -635,7 +703,8 @@ export function subscribeToOnlineUsers(callback: (users: OnlineUser[]) => void):
 
         Object.keys(data).forEach((uid) => {
           const item = data[uid];
-          if (item && item.status === 'online' && (typeof item.lastSeen === 'number' ? item.lastSeen > cutoff : true)) {
+          // Admins are tracked for presence but never counted as students.
+          if (item && item.status === 'online' && item.role !== 'admin' && (typeof item.lastSeen === 'number' ? item.lastSeen > cutoff : true)) {
             activeList.push({
               uid,
               name: item.name || 'Student',
@@ -648,10 +717,10 @@ export function subscribeToOnlineUsers(callback: (users: OnlineUser[]) => void):
           }
         });
 
-        callback(activeList.length > 0 ? activeList : fallbackList);
+        callback(activeList);
       },
       () => {
-        callback(fallbackList);
+        callback([]);
       }
     );
 
@@ -661,7 +730,7 @@ export function subscribeToOnlineUsers(callback: (users: OnlineUser[]) => void):
       } catch (e) {}
     };
   } catch (e) {
-    callback(fallbackList);
+    callback([]);
     return () => {};
   }
 }
@@ -798,4 +867,95 @@ export async function saveBuzzCategories(categories: string[]): Promise<void> {
       console.warn('Could not persist categories to RTDB:', e);
     }
   }
+}
+
+
+/**
+ * Subscribes to the comments on one Buzz message.
+ * Comments live under buzz_comments/{groupId}/{messageId}; newest last.
+ */
+export function subscribeToMessageComments(
+  groupId: string,
+  messageId: string,
+  callback: (comments: BuzzComment[]) => void,
+  limitCount: number = 100
+): () => void {
+  if (!rtdb) {
+    callback([]);
+    return () => {};
+  }
+  const commentsRef = ref(rtdb, `buzz_comments/${groupId}/${messageId}`);
+  const q = rtdbQuery(commentsRef, limitToLast(limitCount));
+  const unsubscribe = onValue(q, (snapshot) => {
+    const data = snapshot.val() || {};
+    const list: BuzzComment[] = Object.keys(data)
+      .map((id) => ({ ...data[id], id }))
+      .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    callback(list);
+  }, (err) => {
+    console.warn('subscribeToMessageComments error:', err);
+    callback([]);
+  });
+  return () => {
+    try { unsubscribe(); } catch (e) {}
+  };
+}
+
+/**
+ * Posts a comment on a Buzz message and bumps the message's commentsCount.
+ */
+export async function sendMessageComment(
+  groupId: string,
+  messageId: string,
+  payload: Omit<BuzzComment, 'id' | 'messageId' | 'groupId' | 'timestamp'>
+): Promise<void> {
+  if (!rtdb || !groupId || !messageId) return;
+  const commentsRef = ref(rtdb, `buzz_comments/${groupId}/${messageId}`);
+  const newRef = push(commentsRef);
+  // cleanObject strips undefined fields (e.g. an absent senderPhoto); the RTDB
+  // SDK throws a long cryptic error when a set() payload contains undefined.
+  await set(newRef, cleanObject({
+    ...payload,
+    messageId,
+    groupId,
+    timestamp: Date.now(),
+    reactions: {}
+  }));
+  try {
+    await runTransaction(ref(rtdb, `buzz_messages/${groupId}/${messageId}/commentsCount`), (cur) => (cur || 0) + 1);
+  } catch (e) {}
+}
+
+/**
+ * Sets or clears the signed-in user's emoji reaction on a comment.
+ */
+export async function updateCommentReaction(
+  groupId: string,
+  messageId: string,
+  commentId: string,
+  uid: string,
+  emoji: string | null
+): Promise<void> {
+  if (!rtdb || !groupId || !messageId || !commentId || !uid) return;
+  const reactionRef = ref(rtdb, `buzz_comments/${groupId}/${messageId}/${commentId}/reactions/${uid}`);
+  if (emoji) {
+    await set(reactionRef, emoji);
+  } else {
+    await remove(reactionRef);
+  }
+}
+
+/**
+ * Deletes the user's own comment and decrements the message's commentsCount.
+ */
+export async function deleteMessageComment(
+  groupId: string,
+  messageId: string,
+  commentId: string
+): Promise<void> {
+  if (!rtdb || !groupId || !messageId || !commentId) return;
+  await remove(ref(rtdb, `buzz_comments/${groupId}/${messageId}/${commentId}`));
+  try {
+    await runTransaction(ref(rtdb, `buzz_messages/${groupId}/${messageId}/commentsCount`), (cur) => Math.max(0, (cur || 0) - 1));
+  } catch (e) {}
 }

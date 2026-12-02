@@ -1,13 +1,24 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { collection, query, where, getDocs, doc, getDoc, onSnapshot, updateDoc, setDoc, addDoc, serverTimestamp, limit } from 'firebase/firestore';
+import { collection, collectionGroup, query, where, getDocs, doc, getDoc, onSnapshot, updateDoc, setDoc, addDoc, serverTimestamp, limit } from 'firebase/firestore';
 import { db, auth, rtdb, handleFirestoreError, OperationType, isFirestoreNetworkEnabled, safeGetItem } from '../firebase';
+import { registerStudentPush, sendPushRequest, getPushPermissionState, getPushRegistrationError, unregisterStudentPush } from '../firebaseMessaging';
+
+/** Best-effort push delivery through the server. In-app history entries are
+ * written by each calling flow, so push and history never double up. */
+const pushNotify = (uid: string | undefined, title: string, message: string, url: string = '/dashboard') =>
+  uid ? sendPushRequest(uid, title, message, url).catch(() => false) : Promise.resolve(false);
+import { dispatchNotification } from '../services/notifyHub';
+import { useStudyTimeTracker } from '../hooks/useStudyTimeTracker';
+import StudyStatsSplashModal from '../components/StudyStatsSplashModal';
 import { ref as dbRef, onValue } from 'firebase/database';
 import { signOut, onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { useNavigate, Link, useLocation } from 'react-router';
 import { Course, CourseDay, CourseVideo } from '../types';
-import { Compass, User as UserIcon, BookOpen, LogOut, Lock, Menu, X, CheckCircle, Edit3, Save, Clock, MessageCircle, ArrowLeft, Play, ExternalLink, Sparkles, ChevronDown, ChevronUp, Bell, FileText, Wifi, WifiOff, Award, ChevronRight, MoreHorizontal, Smartphone, Download, RefreshCw, Lightbulb } from 'lucide-react';
+import { Compass, User as UserIcon, BookOpen, LogOut, Lock, Menu, X, CheckCircle, Edit3, Save, Clock, MessageCircle, ArrowLeft, Play, ExternalLink, Sparkles, ChevronDown, ChevronUp, Bell, FileText, Wifi, WifiOff, Award, ChevronRight, MoreHorizontal, Smartphone, Download, RefreshCw, Lightbulb, LayoutTemplate } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import BrandingLogo from '../components/BrandingLogo';
+import ResourcePageViewer from '../components/ResourcePageViewer';
+import { LESSON_RESOURCE_PAGES } from '../data/lessonResourcePages';
 import LoginModal from '../components/LoginModal';
 import SecureYoutubePlayer from '../components/SecureYoutubePlayer';
 import PromptGenerator from '../components/PromptGenerator';
@@ -23,17 +34,39 @@ import { safeStorage } from '../utils/safeStorage';
 import { supabase, getStoragePublicUrl } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { coursesStore } from '../utils/coursesStore';
+import { fetchServerCourseGated, isCourseHydrated, isRunningAsPwa, isMobileBrowser } from '../utils/courseServer';
+import InstallGuide from '../components/InstallGuide';
+import { initUserPresence } from '../services/buzzRtdbService';
+import { fetchCourseStats, CourseStatsEntry } from '../utils/courseServer';
 import { YearBadgePaymentFlow } from './admin/PortalLocksAdmin';
 import CIYAMembershipBadge from '../components/CIYAMembershipBadge';
 import CustomDropdown from '../components/CustomDropdown';
+import { NIGERIAN_STATES } from '../utils/nigerianStates';
 import { verifyTimeBasedCode, getPasscodeSecondsLeft } from '../utils/passcode';
 import { FRONTEND_YEAR_BADGE_SETTINGS } from '../constants/badgeSettings';
 import { staticLeaderboardData } from '../utils/leaderboardData';
+import { subscribeCohortLeaderboard, upsertLeaderboardEntry, cacheLiveLeaderboard, LiveLeaderboardEntry } from '../services/leaderboardRtdbService';
 import staticAnnouncements from '../data/announcements.json';
 import PWAInstallModal from '../components/PWAInstallModal';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { PullToRefresh } from '../components/PullToRefresh';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { showCiyaToast } from '../components/CiyaToast';
+
+/* The installed PWA (standalone display mode): pull-to-refresh stays dead and the
+   logo is display-only there. The regular website keeps native pull-to-refresh
+   and the logo click. */
+const CIYA_IS_STANDALONE =
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as any).standalone === true);
+
+
+// Module-level refresh hooks for the once-per-session Firestore reads in the
+// student dashboard. Submitting an assignment re-reads the assignments list;
+// marking notifications read updates the local copy immediately.
+let assignmentsRefreshRef: (() => Promise<void>) | null = null;
+let notificationsRefreshRef: (() => Promise<void>) | null = null;
+
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string }> = {
   web: { label: "AI Website Development", icon: "🌐", color: "#0d9488", bg: "#ccfbf1" },
@@ -77,7 +110,7 @@ const CAROUSEL_BG_PALETTES = [
 // ==========================================
 // ANNOUNCEMENT CAROUSEL CARD (Larger, No Numbers, Placed under registered courses)
 // ==========================================
-function AnnouncementCarouselCard({ onNavigateTab }: { onNavigateTab?: (tab: string, articleId?: string) => void }) {
+function AnnouncementCarouselCard({ onNavigateTab, maxSlides }: { onNavigateTab?: (tab: string, articleId?: string) => void; maxSlides?: number }) {
   const [announcements, setAnnouncements] = useState<any[]>(() => {
     try {
       const cached = safeStorage.getItem('ciya_cached_announcements');
@@ -90,8 +123,12 @@ function AnnouncementCarouselCard({ onNavigateTab }: { onNavigateTab?: (tab: str
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
 
+  const visibleAnnouncements = maxSlides ? announcements.slice(0, maxSlides) : announcements;
+
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'settings', 'announcements'), (snapshot) => {
+    // One-shot read per session: announcements rarely change, so we no longer keep
+    // a paid real-time listener open on this doc.
+    getDoc(doc(db, 'settings', 'announcements')).then((snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data();
         if (Array.isArray(data.items) && data.items.length > 0) {
@@ -99,17 +136,16 @@ function AnnouncementCarouselCard({ onNavigateTab }: { onNavigateTab?: (tab: str
           safeStorage.setItem('ciya_cached_announcements', JSON.stringify(data.items));
         }
       }
-    }, () => {});
-    return () => unsub();
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (isHovered || announcements.length <= 1) return;
+    if (isHovered || visibleAnnouncements.length <= 1) return;
     const interval = setInterval(() => {
-      setCurrentIndex(prev => (prev + 1) % announcements.length);
+      setCurrentIndex(prev => (prev + 1) % visibleAnnouncements.length);
     }, 7000);
     return () => clearInterval(interval);
-  }, [isHovered, announcements.length]);
+  }, [isHovered, visibleAnnouncements.length]);
 
   const handleLinkClick = (e: React.MouseEvent, link: string) => {
     if (!link) return;
@@ -184,7 +220,7 @@ function AnnouncementCarouselCard({ onNavigateTab }: { onNavigateTab?: (tab: str
         className="flex transition-transform duration-700 ease-in-out w-full"
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}
       >
-        {announcements.map((ann, idx) => {
+        {visibleAnnouncements.map((ann, idx) => {
           const bgClass = CAROUSEL_BG_PALETTES[idx % CAROUSEL_BG_PALETTES.length];
           return (
             <div 
@@ -215,9 +251,9 @@ function AnnouncementCarouselCard({ onNavigateTab }: { onNavigateTab?: (tab: str
               </div>
 
               {/* Slider Dots Indicator */}
-              {announcements.length > 1 && (
+              {visibleAnnouncements.length > 1 && (
                 <div className="flex items-center justify-center gap-1.5 pt-4 mt-4 border-t border-white/10">
-                  {announcements.map((_, dotIdx) => (
+                  {visibleAnnouncements.map((_, dotIdx) => (
                     <button
                       key={dotIdx}
                       type="button"
@@ -290,6 +326,71 @@ function CategoryBannerCarousel({
 // ==========================================
 // OPTION A ADVANCED CLASS PASSCODE VALIDATOR
 // ==========================================
+// ==========================================
+// COURSE ACCESS CODE UNLOCK MODAL
+// ==========================================
+function CourseAccessCodeModal({
+  codeType,
+  courseTitle,
+  busy,
+  error,
+  onCancel,
+  onSubmit
+}: {
+  codeType: 'ciya' | 'beginner' | 'advanced';
+  courseTitle: string;
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSubmit: (code: string) => void;
+}) {
+  const [codeVal, setCodeVal] = useState('');
+  const heading = codeType === 'ciya'
+    ? 'Enter your CIYA access code'
+    : codeType === 'beginner'
+      ? 'Enter the beginner class passcode'
+      : 'Enter the advanced class passcode';
+  const hint = codeType === 'ciya'
+    ? 'Check your welcome email for the CIYA access code that unlocks your first registered course. Enter the whole code, including the CIYA- prefix.'
+    : 'Ask CIYA admin support for the current 6-digit classroom passcode.';
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 text-slate-800">
+        <h3 className="text-sm font-black uppercase tracking-wider">
+          {codeType === 'ciya' ? '🔐' : '🔑'} {heading}
+        </h3>
+        <p className="text-xs font-semibold text-slate-500 leading-relaxed">
+          {courseTitle ? `Course: ${courseTitle}. ` : ''}{hint}
+        </p>
+        <input
+          type="text"
+          value={codeVal}
+          onChange={(e) => setCodeVal(e.target.value)}
+          placeholder={codeType === 'ciya' ? 'CIYA-XXXX-XXXX' : '6-digit code'}
+          className="w-full bg-slate-50 border border-slate-200 text-slate-900 font-mono font-bold text-sm rounded-xl p-3 outline-none focus:ring-1 focus:ring-purple-500"
+          autoFocus
+        />
+        {error && <p className="text-xs font-bold text-red-600">{error}</p>}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => onSubmit(codeVal.trim())}
+            disabled={busy || !codeVal.trim()}
+            className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider rounded-xl py-3 cursor-pointer"
+          >
+            {busy ? 'Verifying...' : 'Unlock course'}
+          </button>
+          <button
+            onClick={onCancel}
+            className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AdvancedCoursePasscodeSection({
   secret,
   onVerifySuccess,
@@ -299,7 +400,7 @@ function AdvancedCoursePasscodeSection({
   userEmail
 }: {
   secret: string;
-  onVerifySuccess: () => void;
+  onVerifySuccess: (code?: string) => void;
   whatsappNumber: string;
   courseTitle: string;
   price: number;
@@ -318,7 +419,7 @@ function AdvancedCoursePasscodeSection({
 
     const isValid = verifyTimeBasedCode(cleanInput, secret);
     if (isValid) {
-      onVerifySuccess();
+      onVerifySuccess(cleanInput);
     } else {
       setErrorMsg("Invalid access code or passcode. Please verify or check with admin support.");
     }
@@ -674,7 +775,7 @@ function AssignmentPanel({ assignment, dayIndex, courseId, submissions = {}, onS
   const handleSubmit = async () => {
     if (isApproved || isPending) return;
     if (!submitLink.trim() && !submitText.trim() && uploadedImages.length === 0) {
-      alert("Please provide at least one submission option: link, text, or screenshot.");
+      showCiyaToast("Please provide at least one submission option: link, text, or screenshot.");
       return;
     }
     setIsSubmitting(true);
@@ -1491,9 +1592,10 @@ interface QuizModalProps {
   onClose: () => void;
   showToast: (msg: string) => void;
   isExpress?: boolean;
+  isAdvanced?: boolean;
 }
 
-function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProfile, setUserProfile, onSuccess, onClose, showToast, isExpress = false }: QuizModalProps) {
+function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProfile, setUserProfile, onSuccess, onClose, showToast, isExpress = false, isAdvanced = false }: QuizModalProps) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, any>>({});
   const [submitted, setSubmitted] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -1656,7 +1758,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
 
         {!submitted ? (
           <div className="space-y-5">
-            <div className="flex items-center justify-between border-b pb-2">
+            <div className="flex items-center justify-between border-b pb-2 pr-9">
               <span className="text-[10px] font-black uppercase text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full tracking-wider">
                 🧠 Knowledge Check ({checkType.toUpperCase()})
               </span>
@@ -1665,7 +1767,8 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
               </span>
             </div>
 
-            {/* Leaderboard & First Attempt Warning Banner */}
+            {/* Leaderboard & First Attempt Warning Banner (beginner cohort only: advanced checks are practice) */}
+            {!isAdvanced && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-[11px] text-amber-900 leading-relaxed font-semibold flex items-start gap-2.5">
               <span className="text-sm select-none">⚠️</span>
               <div>
@@ -1673,6 +1776,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
                 Please take this check seriously. <span className="underline font-black">Only your first attempt score</span> will be recorded and aggregated for the daily Live Leaderboard! High-ranking scholars win prestigious benefits, study discounts, and recruitment support backed by CIYA sponsors.
               </div>
             </div>
+            )}
 
             <h4 className="font-black text-slate-950 text-base md:text-lg leading-relaxed">
               {checkType === 'mcq' ? activeQuestion.question : checkType === 'tf' ? activeQuestion.statement : (activeQuestion.headline || 'Read this factsheet:')}
@@ -1801,7 +1905,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
                   type="button"
                   onClick={() => {
                     if (selectedAnswers[currentIdx] === undefined && checkType !== 'fact') {
-                      alert("Please select your answer to advance!");
+                      showCiyaToast("Please select your answer to advance!");
                       return;
                     }
                     
@@ -1830,7 +1934,7 @@ function QuizModal({ check, checkType, checkKey, courseId, currentUser, userProf
                   type="button"
                   onClick={() => {
                     if (selectedAnswers[currentIdx] === undefined && checkType !== 'fact') {
-                      alert("Please select your answer to complete!");
+                      showCiyaToast("Please select your answer to complete!");
                       return;
                     }
 
@@ -1955,9 +2059,13 @@ interface CourseViewerProps {
   courses: Course[];
   hasCompletedFirstCourse?: boolean;
   loading?: boolean;
+  hydrating?: boolean;
   allMySubmissions?: any[];
   appSettings?: any;
   onRequestUnlockAdvanced?: (course: Course) => void;
+  onRequestCodeGate?: (course: Course) => void;
+  codeGateRequired?: boolean;
+  lessonStats?: { videoCount?: number; dayCount?: number; assignmentCount?: number; days?: { dayNumber: number; title: string; videoCount: number; videos: { title: string; duration: string }[] }[] } | null;
 }
 
 function renderBulletList(text: string, icon: string, textClass: string = "text-sm text-slate-800") {
@@ -1979,7 +2087,7 @@ function renderBulletList(text: string, icon: string, textClass: string = "text-
   );
 }
 
-function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack, showToast, handleResetProgress, isAdmin = false, isEnrolled = true, onLogin, courses, hasCompletedFirstCourse, loading = false, allMySubmissions = [], appSettings, onRequestUnlockAdvanced }: CourseViewerProps) {
+function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack, showToast, handleResetProgress, isAdmin = false, isEnrolled = true, onLogin, courses, hasCompletedFirstCourse, loading = false, hydrating = false, allMySubmissions = [], appSettings, onRequestUnlockAdvanced, onRequestCodeGate, lessonStats, codeGateRequired = false }: CourseViewerProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -1991,6 +2099,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
   const [viewingSyllabus, setViewingSyllabus] = useState(true);
   const [showTrackSelectionModal, setShowTrackSelectionModal] = useState(false);
   const [expandedAssignments, setExpandedAssignments] = useState<Record<number, boolean>>({});
+  const [resourceViewer, setResourceViewer] = useState<{ ids: string[]; index: number } | null>(null);
 
   const isCourseAdvanced = course.tier === 'advanced' || course.tier === 'masterclass' || course.level === 'Advanced' || course.level === 'Masterclass';
   const isRevoked = !isAdmin && isCourseAccessRevoked(userProfile, course);
@@ -2077,7 +2186,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
       if (targetCourse && !isAdvCourse) {
         const slot: any = userProfile?.beginnerEnrollment;
         if (slot && slot.courseId && slot.courseId !== courseId && !slot.completed) {
-          alert("Access Restricted: You already have a free (Beginner) course in progress. You must complete it 100% before starting another Beginner course. Paid courses are not affected.");
+          showCiyaToast("Access Restricted: You already have a free (Beginner) course in progress. You must complete it 100% before starting another Beginner course. Paid courses are not affected.");
           return;
         }
         beginnerSlot = { courseId, completed: false };
@@ -2158,7 +2267,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           };
-          await setDoc(userRef, newProfileData);
+          await setDoc(userRef, newProfileData, { merge: true });
         } else {
           throw updateErr;
         }
@@ -2169,7 +2278,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
       updateParams({ syllabus: 'false', assignment: 'false' });
     } catch (e: any) {
       console.error("Error enrolling course:", e);
-      alert(`Failed to enroll in course: ${e?.message || e || 'Unknown Error'}. Please try again.`);
+      showCiyaToast(`Failed to enroll in course: ${e?.message || e || 'Unknown Error'}. Please try again.`);
     }
   };
 
@@ -2383,7 +2492,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
   const isCheckPassed = checkPassedKeys.includes(checkKey);
   const hasCheck = !!(currentVideo && currentVideo.checkType && currentVideo.checkType !== 'none' && currentVideo.check);
 
-  const totalVideos = days.reduce((sum, d) => sum + (d.videos?.length || 0), 0);
+  const totalVideos = Math.max(days.reduce((sum, d) => sum + (d.videos?.length || 0), 0), (lessonStats && lessonStats.videoCount) || 0);
   const totalWatchedCount = completedKeys.length;
   const progressRatio = totalVideos > 0 ? Math.round((totalWatchedCount / totalVideos) * 100) : 0;
 
@@ -2568,7 +2677,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
     if (goingToNextLesson) {
       const isNextUnlocked = isAdmin || isLessonUnlockedUnified(nextDayIdx, nextVideoIdx, days, completedKeys, checkPassedKeys, dbSubmissions, isAdmin, !!course.isCloned, userProfile, courseId, appSettings);
       if (!isNextUnlocked) {
-        alert("The next lesson is locked! You must complete the watch requirement and score at least 80% on this lesson's comprehension quiz first.");
+        showCiyaToast("The next lesson is locked! You must complete the watch requirement and score at least 80% on this lesson's comprehension quiz first.");
         return;
       }
     }
@@ -2720,6 +2829,17 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           autoApproveAt: autoApproveAt,
           createdAt: serverTimestamp()
         });
+        assignmentsRefreshRef?.();
+      }
+
+      if (finalStatus === 'Pending') {
+        void dispatchNotification({
+          userIds: [currentUser.uid],
+          title: 'Assignment submitted \u2713',
+          message: 'Your assignment was received and is awaiting review by the Academy team. You will be notified the moment it is graded.',
+          type: 'assignment_submitted',
+          triggeredBy: 'CIYA System'
+        });
       }
 
       const cleanReason = (evalRes.adminReason || '').replace(/^Automated Compliance:\s*/i, '');
@@ -2737,6 +2857,11 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           triggeredBy: 'Academy Coordinator',
           createdAt: serverTimestamp()
         });
+        void pushNotify(currentUser.uid, finalStatus === 'Approved' ? `Assignment Approved! 🎉` : `Assignment Needs Correction ❌`, finalStatus === 'Approved' ? unlockInfo.message : `Your assignment for Day ${dayIndex + 1} did not meet requirements: "${cleanReason}". Please fix and resubmit.`);
+
+        if (finalStatus === 'Approved') {
+          pushNotify(currentUser.uid, 'Day Complete! 🏁', unlockInfo.message);
+        }
 
         if (finalStatus === 'Approved') {
           showToast(unlockInfo.toast);
@@ -2757,20 +2882,52 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
 
   const sk = SKILLS[course.skill || 'web'];
 
-  if (!course.days || course.days.length === 0) {
+  // A student whose course still needs its access code should meet the code
+  // prompt immediately on refresh, never an empty classroom state.
+  useEffect(() => {
+    if (loading || hydrating || !codeGateRequired || viewingSyllabus) return;
+    if (!course?.id || (Array.isArray(course?.days) && course.days.length > 0)) return;
+    onRequestCodeGate && onRequestCodeGate(course);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, hydrating, codeGateRequired, viewingSyllabus, course?.id]);
+
+  if ((!course.days || course.days.length === 0) && !viewingSyllabus) {
+    // While the student's real course copy is still arriving from the server
+    // store, show the loading state instead of the "no lessons" message; the
+    // local copy has no days yet only because the fetch has not landed.
+    if (loading || hydrating) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <div className="w-12.5 h-12.5 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-slate-600 text-xs font-black uppercase tracking-wider">Loading Syllabus & Lessons...</p>
+        </div>
+      );
+    }
+    if (codeGateRequired) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 text-center px-4">
+          <div className="text-3xl mb-4 select-none">🔒</div>
+          <p className="text-slate-600 text-sm font-black uppercase tracking-wider mb-5">Enter your access code to open this classroom</p>
+          <button
+            onClick={() => onRequestCodeGate && onRequestCodeGate(course)}
+            className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black uppercase tracking-wider"
+          >
+            Enter Access Code
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        {loading ? (
-          <>
-            <div className="w-12.5 h-12.5 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mb-4" />
-            <p className="text-slate-600 text-xs font-black uppercase tracking-wider">Loading Syllabus & Lessons...</p>
-          </>
-        ) : (
-          <>
-            <div className="text-3xl mb-4 select-none">📚</div>
-            <p className="text-slate-600 text-sm font-black uppercase tracking-wider">No lessons published for this path yet.</p>
-          </>
-        )}
+      <div className="flex flex-col items-center justify-center py-24 text-center px-4">
+        <div className="text-3xl mb-4 select-none">📚</div>
+        <p className="text-slate-600 text-sm font-black uppercase tracking-wider mb-1">Couldn't load your lessons just now.</p>
+        <p className="text-slate-400 text-xs mb-5">Check your connection, then tap retry.</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-black uppercase tracking-wider"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -2794,6 +2951,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
             ← Back
           </button>
           <div className="min-w-0 flex-1 space-y-1.5">
+            {!isCourseAdvanced && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md border border-indigo-100">
                 CLASSROOM HUB
@@ -2802,12 +2960,13 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                 <span className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md border ${
                   isExpress 
                     ? 'bg-teal-50 text-teal-700 border-teal-200' 
-                    : 'bg-indigo-50 text-indigo-750 border-indigo-200'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                 }`}>
                   {isExpress ? '⚡ Express Track (3 Days)' : '📚 Standard Track (5 Days)'}
                 </span>
               )}
             </div>
+            )}
             <h2 className="font-extrabold text-lg md:text-2xl lg:text-3xl text-slate-900 leading-tight tracking-tight sm:whitespace-normal">
               {course.title}
             </h2>
@@ -2851,6 +3010,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           >
             Classroom Lessons
           </button>
+          {(course.days || []).some((d: any) => d.assignment && (d.assignment.prompt || d.assignment.dueNote)) && (
           <button
             onClick={() => updateParams({ assignment: 'true' })}
             className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all border-0 cursor-pointer ${
@@ -2859,6 +3019,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           >
             Assignment Portal
           </button>
+          )}
         </div>
       )}
 
@@ -2908,7 +3069,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
 
             {course.requirements && (
               <div className="md:col-span-2 space-y-2.5 bg-amber-50/60 p-4 md:p-5 rounded-2xl border border-amber-200">
-                <span className="text-xs md:text-sm font-black uppercase text-amber-850 tracking-wider block">🛠️ Required Prep Tools & Prerequisites</span>
+                <span className="text-xs md:text-sm font-black uppercase text-amber-800 tracking-wider block">🛠️ Required Prep Tools & Prerequisites</span>
                 <div className="text-sm md:text-base text-amber-950 leading-relaxed font-extrabold">
                   {renderBulletList(course.requirements, "✦", "text-sm md:text-base text-amber-950")}
                 </div>
@@ -2917,20 +3078,21 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
 
             {course.outcomes && (
               <div className="md:col-span-2 space-y-2.5 bg-teal-50/35 p-4 md:p-5 rounded-2xl border border-teal-200">
-                <span className="text-xs md:text-sm font-black uppercase text-teal-850 tracking-wider block">🚀 Core Professional Objectives & Outcomes</span>
+                <span className="text-xs md:text-sm font-black uppercase text-teal-800 tracking-wider block">🚀 Core Professional Objectives & Outcomes</span>
                 <div className="text-sm md:text-base text-teal-950 leading-relaxed font-extrabold">
                   {renderBulletList(course.outcomes, "✦", "text-sm md:text-base text-teal-950")}
                 </div>
               </div>
             )}
 
+
             {isRevoked && (
               <div className="md:col-span-2 space-y-2.5 bg-rose-50 p-4 md:p-5 rounded-2xl border-2 border-rose-300">
-                <span className="text-xs md:text-sm font-black uppercase text-rose-850 tracking-wider block">
+                <span className="text-xs md:text-sm font-black uppercase text-rose-800 tracking-wider block">
                   ⚠️ Access Revoked by Administration
                 </span>
                 <p className="text-xs md:text-sm text-rose-950 leading-relaxed font-bold">
-                  Your access to this advanced training course has been revoked. To unlock this course again, please enter the valid rotating access passcode or complete authorization.
+                  Your access to this advanced training course has been revoked. To unlock this course again, please enter the valid access passcode or contact administration.
                 </p>
               </div>
             )}
@@ -2939,14 +3101,36 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           <div className="pt-4">
             <button
               onClick={() => {
+                // Registered but still locked: the student must enter the access
+                // code from their welcome email before the classroom opens.
+                if (effectiveIsEnrolled && codeGateRequired && !isRevoked) {
+                  if (onRequestCodeGate) {
+                    onRequestCodeGate(course);
+                  }
+                  return;
+                }
                 if (!currentUser) {
-                  alert("This premium classroom is locked. Please sign in to enter the classroom and begin your lessons.");
+                  showCiyaToast("This premium classroom is locked. Please sign in to enter the classroom and begin your lessons.");
                   if (onLogin) {
                     onLogin();
                   }
                   return;
                 }
                 if (!effectiveIsEnrolled) {
+                  // The access code (or paid-flow unlock) is demanded HERE, on the
+                  // "Enter the Classroom" click, never on the details page itself.
+                  if (onRequestCodeGate) {
+                    if (isRevoked || (course.tier === 'advanced' || course.tier === 'masterclass' || course.level === 'Advanced' || course.level === 'Masterclass') && (appSettings?.advancedCourseSettings?.enabled ?? true)) {
+                      if (onRequestUnlockAdvanced) {
+                        onRequestUnlockAdvanced(course);
+                      } else if (onRequestCodeGate) {
+                        onRequestCodeGate(course);
+                      }
+                      return;
+                    }
+                    onRequestCodeGate(course);
+                    return;
+                  }
                   const isAdv = course.tier === 'advanced' || course.tier === 'masterclass' || course.level === 'Advanced' || course.level === 'Masterclass';
                   const isMonetized = appSettings?.advancedCourseSettings?.enabled ?? true;
                   if (isAdv && isMonetized) {
@@ -2973,7 +3157,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
 
                   if (runningCourseId) {
                     const runningCourse = courses.find(item => item.id === runningCourseId);
-                    alert(`You currently have an active running course: "${runningCourse?.title || 'Active Course'}". Please finish your current running course (100% complete) first before you can enroll in a new course. Users cannot enroll in multiple courses at the same time.`);
+                    showCiyaToast(`You currently have an active running course: "${runningCourse?.title || 'Active Course'}". Please finish your current running course (100% complete) first before you can enroll in a new course. Users cannot enroll in multiple courses at the same time.`);
                     return;
                   }
 
@@ -2988,6 +3172,11 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                   return;
                 }
 
+                // Enter the classroom deterministically: flip the local view
+                // state directly instead of relying only on the URL-sync effect,
+                // which never re-runs when the search string does not change.
+                setViewingSyllabus(false);
+                setShowAssignment(false);
                 updateParams({ syllabus: 'false', assignment: 'false' });
               }}
               className={`w-full py-4 text-white font-extrabold text-sm uppercase rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer transform active:scale-[0.98] border-0 ${
@@ -2998,7 +3187,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                     : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/10 hover:shadow-indigo-600/20"
               }`}
             >
-              {effectiveIsEnrolled ? (
+              {effectiveIsEnrolled && codeGateRequired && !isRevoked ? (
+                <>🔒 Unlock Classroom (Access Code Required) →</>
+              ) : effectiveIsEnrolled ? (
                 <>📊 Enter Classroom & Begin Lessons →</>
               ) : isRevoked ? (
                 <>🔒 Unlock Access (Passcode Required) →</>
@@ -3071,7 +3262,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           <div className="border-b pb-3 flex items-center justify-between px-1 sm:px-0">
             <div className="space-y-0.5">
               <span className="text-xs font-black uppercase text-indigo-700 tracking-wider">Course Syllabus Navigation</span>
-              <h4 className="text-base md:text-lg font-black text-slate-900">🗓️ Guided Training {isCourseAdvanced ? 'Module' : 'Daily'} Schedule</h4>
+              {!isCourseAdvanced && (
+                <h4 className="text-base md:text-lg font-black text-slate-900">🗓️ Guided Training Daily Schedule</h4>
+              )}
             </div>
             <span className="text-sm bg-slate-100 text-slate-800 px-3 py-1 rounded-lg font-extrabold border border-slate-200">
               {totalWatchedCount} of {totalVideos} Clips Completed
@@ -3163,10 +3356,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                               if (isUnlocked) {
                                 handleGoToVideo(di, vi);
                               } else {
-                                alert("This lesson is locked! Complete preceding lesson's understanding check to unlock.");
+                                showCiyaToast("This lesson is locked! Complete the quiz on the previous lesson first to unlock it.");
                               }
                             }}
-                            disabled={!isUnlocked}
                             className={`w-full rounded-xl p-3.5 sm:p-4 md:p-5 flex items-center justify-between text-xs md:text-sm transition-all pointer-events-auto cursor-pointer border ${
                               isVidCurrent
                                 ? 'bg-indigo-600 text-white border-indigo-600 font-extrabold shadow-md'
@@ -3284,14 +3476,55 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                                   )}
                                 </div>
  
-                                {vid.resources && (
-                                  <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
-                                    <span className="text-xs font-black text-teal-900 block uppercase">📎 Attached Resource Download Links</span>
-                                    <p className="text-teal-950 font-mono text-[11px] md:text-xs mt-1.5 leading-relaxed font-bold whitespace-pre-wrap">
-                                      {renderClickableLinks(vid.resources)}
-                                    </p>
-                                  </div>
-                                )}
+                                {(() => {
+                                  if (!vid.resources) return null;
+                                  const parts = vid.resources.split(/[\n,]+/).map((s: string) => s.trim()).filter(Boolean);
+                                  const pageIds: string[] = [];
+                                  const rest: string[] = [];
+                                  parts.forEach((part: string) => {
+                                    const m = part.match(/^ciya-page:([a-z0-9-]+)$/i);
+                                    if (m && LESSON_RESOURCE_PAGES[m[1]]) pageIds.push(m[1]);
+                                    else rest.push(part);
+                                  });
+                                  return (
+                                    <>
+                                      {pageIds.length > 0 && (
+                                        <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
+                                          <span className="text-xs font-black text-teal-900 block uppercase">📚 CIYA Lesson Resources</span>
+                                          <div className="mt-2.5 space-y-2">
+                                            {pageIds.map((pid: string, pi: number) => {
+                                              const rp = LESSON_RESOURCE_PAGES[pid];
+                                              if (!rp) return null;
+                                              return (
+                                                <button
+                                                  key={pid}
+                                                  type="button"
+                                                  onClick={(e) => { e.stopPropagation(); setResourceViewer({ ids: pageIds, index: pi }); }}
+                                                  className="w-full flex items-center gap-3 p-3 rounded-xl bg-white hover:bg-teal-100/70 border border-teal-200 text-left transition-all cursor-pointer shadow-sm"
+                                                >
+                                                  <span className="w-9 h-9 shrink-0 rounded-lg bg-teal-900 grid place-items-center text-base">📄</span>
+                                                  <span className="flex-1 min-w-0">
+                                                    <span className="block text-[13px] font-black text-teal-950 truncate">{rp.title}</span>
+                                                    <span className="block text-[10px] font-bold text-teal-700 uppercase tracking-wide truncate">{rp.lessonLabel} · Full CIYA guide</span>
+                                                  </span>
+                                                  <span className="text-teal-700 font-black shrink-0">›</span>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      )}
+                                      {rest.length > 0 && (
+                                        <div className="bg-teal-50 border border-teal-100 rounded-xl p-3.5">
+                                          <span className="text-xs font-black text-teal-900 block uppercase">📎 Attached Resource Download Links</span>
+                                          <p className="text-teal-950 font-mono text-[11px] md:text-xs mt-1.5 leading-relaxed font-bold whitespace-pre-wrap">
+                                            {renderClickableLinks(rest.join(', '))}
+                                          </p>
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
 
                                 {/* Comprehension check action bar */}
                                 {vid.checkType && vid.checkType !== 'none' && vid.check && (
@@ -3376,7 +3609,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                                 [di]: !prev[di]
                               }));
                             } else {
-                              alert(`Complete all ${unitLabel.toLowerCase()}'s lessons and understanding checks first to unlock the end-of-${unitLabel.toLowerCase()} assignment!`);
+                              showCiyaToast(`Complete all ${unitLabel.toLowerCase()}'s lessons and understanding checks first to unlock the end-of-${unitLabel.toLowerCase()} assignment!`);
                             }
                           }}
                           className={`w-full p-3 border rounded-xl cursor-pointer text-left flex items-center justify-between text-xs md:text-sm transition-all tracking-wide ${
@@ -3413,7 +3646,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                               <button
                                 type="button"
                                 onClick={() => navigate(`/dashboard?view=assignments&courseId=${course.id}&dayIndex=${di}`)}
-                                className="text-teal-700 font-black underline hover:text-teal-850 border-0 bg-transparent cursor-pointer p-0 m-0 inline"
+                                className="text-teal-700 font-black underline hover:text-teal-800 border-0 bg-transparent cursor-pointer p-0 m-0 inline"
                               >
                                 "My Assignments" Workspace
                               </button>
@@ -3460,9 +3693,9 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                             handleGoToVideo(di, 0);
                           } else {
                             if (course.isCloned) {
-                              alert(`⚠️ ${unitLabel} ${di + 1} lessons are locked! Please complete all ${unitLabel} ${di} lessons first.`);
+                              showCiyaToast(`⚠️ ${unitLabel} ${di + 1} lessons are locked! Please complete all ${unitLabel} ${di} lessons first.`);
                             } else {
-                              alert(`⚠️ ${unitLabel} ${di + 1} lessons are locked! First submit your ${unitLabel} ${di} assignment and wait for coach approval to unlock ${unitLabel} ${di + 1} training.`);
+                              showCiyaToast(`⚠️ ${unitLabel} ${di + 1} lessons are locked! First submit your ${unitLabel} ${di} assignment and wait for coach approval to unlock ${unitLabel} ${di + 1} training.`);
                             }
                           }
                         }}
@@ -3531,6 +3764,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           onClose={() => setShowQuizModal(false)}
           showToast={showToast}
           isExpress={isExpress}
+          isAdvanced={isCourseAdvanced}
         />
       )}
 
@@ -3705,6 +3939,13 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
           </motion.div>
         </div>
       )}
+      {resourceViewer && (
+        <ResourcePageViewer
+          pages={resourceViewer.ids.map((id: string) => LESSON_RESOURCE_PAGES[id]).filter(Boolean)}
+          initialIndex={resourceViewer.index}
+          onClose={() => setResourceViewer(null)}
+        />
+      )}
     </div>
   );
 }
@@ -3803,7 +4044,7 @@ function CourseCard({ course, isLocked, onSelect, userProfile, isEnrolled, curre
     setIsSyncing(true);
     try {
       if (appSettings?.lockedSections?.courses) {
-        alert("The admin has locked the entire courses section. Individual course unlock verification is not available until the courses section is unlocked.");
+        showCiyaToast("The admin has locked the entire courses section. Individual course unlock verification is not available until the courses section is unlocked.");
         setIsSyncing(false);
         return;
       }
@@ -3815,16 +4056,16 @@ function CourseCard({ course, isLocked, onSelect, userProfile, isEnrolled, curre
           if (onCourseUnlocked) {
             onCourseUnlocked(courseItem.id);
           }
-          alert(`🎉 Success! Administrator authorization verified. "${courseItem.title}" has been successfully unlocked for you!`);
+          showCiyaToast(`🎉 Success! Administrator authorization verified. "${courseItem.title}" has been successfully unlocked for you!`);
         } else {
-          alert(`🔒 This course is still locked on the administrator's dashboard. Please contact your instructor to request access.`);
+          showCiyaToast(`🔒 This course is still locked on the administrator's dashboard. Please contact your instructor to request access.`);
         }
       } else {
-        alert(`🔒 This course is still locked on the administrator's dashboard. Please contact your instructor to request access.`);
+        showCiyaToast(`🔒 This course is still locked on the administrator's dashboard. Please contact your instructor to request access.`);
       }
     } catch (err) {
       console.error("Error syncing course unlock:", err);
-      alert("Error checking course lock status. Please try again.");
+      showCiyaToast("Error checking course lock status. Please try again.");
     } finally {
       setIsSyncing(false);
     }
@@ -4132,7 +4373,7 @@ function SubmissionDetailsCard({ profile }: { profile: any }) {
             </div>
             {profile.intent && (
               <div>
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">What are you building CIYA Academy for?</span>
+                <span className="text-slate-600 block text-[10px] uppercase font-bold">What are you building CIY Academy for?</span>
                 <p className="text-slate-600 italic mt-0.5 leading-relaxed font-semibold bg-white p-2.5 rounded-xl border border-slate-200">{profile.intent}</p>
               </div>
             )}
@@ -4296,6 +4537,26 @@ export default function StudentDashboard() {
     }
     return null;
   });
+  // Light lesson counts for catalog courses that are not hydrated yet (their full
+  // lesson content only loads after registration/unlock).
+  const [courseStats, setCourseStats] = useState<Record<string, CourseStatsEntry>>({});
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const need = courses.filter((c) => c.id && !(c.days && c.days.length > 0)).map((c) => c.id!);
+    if (!need.length) return;
+    let cancelled = false;
+    fetchCourseStats(need).then((entries) => {
+      if (cancelled || !entries.length) return;
+      setCourseStats((prev) => {
+        const next = { ...prev };
+        for (const e of entries) next[e.id] = e;
+        return next;
+      });
+    });
+    return () => { cancelled = true; };
+  }, [currentUser, courses]);
+
 
   const [userProfile, setUserProfile] = useState<any>(() => {
     const cachedProfile = safeStorage.getItem('ciya_cached_profile');
@@ -4327,6 +4588,14 @@ export default function StudentDashboard() {
     }
     return null;
   });
+  // First-login lock: students logging in with the temporary password from
+  // their welcome email must set their own password before the dashboard opens.
+  useEffect(() => {
+    if (userProfile?.passwordChangeRequired === true) {
+      window.location.assign('/change-password');
+    }
+  }, [userProfile?.passwordChangeRequired]);
+
 
   const [unlockedCourseIds, setUnlockedCourseIds] = useState<string[]>(() => {
     try {
@@ -4352,12 +4621,23 @@ export default function StudentDashboard() {
     });
   };
 
+  // True once the auth listener has fired at least once. Until then a cached
+  // sign-in can make authChecking read false while currentUser is still null,
+  // which briefly flashed an empty login modal before the dashboard loaded.
+  const authResolvedRef = React.useRef(false);
+
   const [authChecking, setAuthChecking] = useState(() => {
     // A pending first-login (invited admin still on a temporary password) holds the
     // loading screen until routing sends them back to the password gate
     if (safeStorage.getItem('ciya_pending_first_login')) return true;
     return !safeStorage.getItem('ciya_cached_user');
   });
+
+  // App-only enforcement on phones: the course portal lives inside the
+  // installed CIYA app, so a phone browser never renders the dashboard, with
+  // the toggle on or off. Desktop browsers and the installed app keep full
+  // access.
+  const webBlocked = !isRunningAsPwa() && isMobileBrowser();
 
   // Back-button guard: a pending first-login can never land on this dashboard
   useEffect(() => {
@@ -4483,11 +4763,14 @@ export default function StudentDashboard() {
     return () => clearInterval(interval);
   }, []);
 
-  const [currentView, setCurrentView] = useState<'courses' | 'profile' | 'prompts' | 'notifications' | 'assignments' | 'kycb' | 'blog' | 'buzz'>(() => {
+  const [currentView, setCurrentView] = useState<'courses' | 'profile' | 'membership' | 'quizscores' | 'prompts' | 'notifications' | 'assignments' | 'kycb' | 'blog' | 'buzz' | 'notificationsettings'>(() => {
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
     if (view === 'prompts') return 'prompts';
     if (view === 'profile') return 'profile';
+    if (view === 'membership') return 'membership';
+    if (view === 'quizscores') return 'quizscores';
+    if (view === 'notificationsettings') return 'notificationsettings';
     if (view === 'notifications') return 'notifications';
     if (view === 'assignments') return 'assignments';
     if (view === 'kycb') return 'kycb';
@@ -4501,6 +4784,7 @@ export default function StudentDashboard() {
   const [isRegisteredCoursesSplashOpen, setIsRegisteredCoursesSplashOpen] = useState(false);
   const [isBuzzSplashOpen, setIsBuzzSplashOpen] = useState(false);
   const [isTemplateSplashOpen, setIsTemplateSplashOpen] = useState(false);
+  const [isStudyStatsOpen, setIsStudyStatsOpen] = useState(false);
 
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -4513,6 +4797,14 @@ export default function StudentDashboard() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [selectedCourseId, currentView]);
+
+  // Daily study-time tracking: seconds accrue while the student is inside a
+  // classroom player with the tab visible, then flush to their Firestore profile.
+  useStudyTimeTracker({
+    uid: currentUser?.uid || null,
+    active: !!(selectedCourseId && currentView === 'courses'),
+  });
+  const studyTimeMap = (userProfile?.studyTime || {}) as Record<string, number>;
 
   // Lazy-load full course details (lessons / days) when a course is selected
   useEffect(() => {
@@ -4578,6 +4870,12 @@ export default function StudentDashboard() {
       setCurrentView('notifications');
     } else if (view === 'buzz') {
       setCurrentView('buzz');
+    } else if (view === 'membership') {
+      setCurrentView('membership');
+    } else if (view === 'quizscores') {
+      setCurrentView('quizscores');
+    } else if (view === 'notificationsettings') {
+      setCurrentView('notificationsettings');
     } else {
       setCurrentView('courses');
     }
@@ -4625,50 +4923,74 @@ export default function StudentDashboard() {
     }
   });
   const [selectedLeaderboardCohort, setSelectedLeaderboardCohort] = useState<string>('');
+  // Live leaderboard: RTDB board entries for the cohort currently shown
+  const [liveLeaderboardEntries, setLiveLeaderboardEntries] = useState<LiveLeaderboardEntry[] | null>(null);
 
   useEffect(() => {
     if (!currentUser) return;
+    // One-shot read per session instead of a paid live listener. We re-read after
+    // a new submission (assignmentsRefreshRef) and when the tab comes back into
+    // view after 5+ minutes, so graded work still shows up without constant reads.
+    let cancelled = false;
+    let lastFetched = 0;
 
-    const q = query(
-      collection(db, 'assignments'),
-      where('userId', '==', currentUser.uid)
-    );
-    const unsubscribe = onSnapshot(q, (snap) => {
-      const list = snap.docs.map(doc => {
-        const data = doc.data();
-        let submittedText = data.submittedText || '';
-        let images = data.images || [];
-
-        if (submittedText.includes("---IMAGES_JSON---")) {
-          const parts = submittedText.split("---IMAGES_JSON---");
-          submittedText = parts[0].trim();
-          try {
-            images = JSON.parse(parts[1].trim());
-          } catch (e) {
-            console.error("Error parsing images JSON", e);
-          }
-        }
-
-        return { id: doc.id, ...data, submittedText, images } as any;
-      });
-
-      // Sort list by createdAt descending so that the most recent submission is always first
-      list.sort((a, b) => {
-        const timeA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const timeB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return timeB - timeA;
-      });
-
-      setAllMySubmissions(list);
+    const load = async () => {
+      lastFetched = Date.now();
       try {
-        safeStorage.setItem('ciya_cached_student_assignments', JSON.stringify(list));
-      } catch (e) {}
-    }, (error) => {
-      console.error("Error loading student assignments:", error);
-    });
+        const q = query(
+          collection(db, 'assignments'),
+          where('userId', '==', currentUser.uid)
+        );
+        const snap = await getDocs(q);
+        if (cancelled) return;
+        // Broadcast ("all") notifications record reads per student in the
+        // readReceipts subcollection; that read lives in the notifications
+        // loader, which owns broadcast read state for this session.
+        const list = snap.docs.map(doc => {
+          const data = doc.data();
+          let submittedText = data.submittedText || '';
+          let images = data.images || [];
+
+          if (submittedText.includes("---IMAGES_JSON---")) {
+            const parts = submittedText.split("---IMAGES_JSON---");
+            submittedText = parts[0].trim();
+            try {
+              images = JSON.parse(parts[1].trim());
+            } catch (e) {
+              console.error("Error parsing images JSON", e);
+            }
+          }
+
+          return { id: doc.id, ...data, submittedText, images } as any;
+        });
+
+        // Sort list by createdAt descending so that the most recent submission is always first
+        list.sort((a, b) => {
+          const timeA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+          const timeB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+          return timeB - timeA;
+        });
+
+        setAllMySubmissions(list);
+        try {
+          safeStorage.setItem('ciya_cached_student_assignments', JSON.stringify(list));
+        } catch (e) {}
+      } catch (error) {
+        console.error("Error loading student assignments:", error);
+      }
+    };
+
+    assignmentsRefreshRef = load;
+    load();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetched > 5 * 60 * 1000) load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
-      unsubscribe();
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [currentUser]);
 
@@ -4764,6 +5086,11 @@ export default function StudentDashboard() {
             triggeredBy: 'Academy Coordinator',
             createdAt: serverTimestamp()
           });
+          void pushNotify(currentUser.uid, finalStatus === 'Approved' ? `Assignment Approved! 🎉` : `Assignment Needs Correction ❌`, finalStatus === 'Approved' ? unlockInfo.message : `Your assignment for Day ${sub.dayIndex + 1} did not meet requirements: "${cleanReason}". Please fix and resubmit.`);
+
+          if (finalStatus === 'Approved') {
+            pushNotify(currentUser.uid, 'Day Complete! 🏁', unlockInfo.message);
+          }
 
           if (isMounted) {
             if (finalStatus === 'Approved') {
@@ -4911,6 +5238,17 @@ export default function StudentDashboard() {
           autoApproveAt: autoApproveAt,
           createdAt: serverTimestamp()
         });
+        assignmentsRefreshRef?.();
+      }
+
+      if (finalStatus === 'Pending') {
+        void dispatchNotification({
+          userIds: [currentUser.uid],
+          title: 'Assignment submitted \u2713',
+          message: 'Your assignment was received and is awaiting review by the Academy team. You will be notified the moment it is graded.',
+          type: 'assignment_submitted',
+          triggeredBy: 'CIYA System'
+        });
       }
 
       const cleanReason = (evalRes.adminReason || '').replace(/^Automated Compliance:\s*/i, '');
@@ -4928,6 +5266,11 @@ export default function StudentDashboard() {
           triggeredBy: 'Academy Coordinator',
           createdAt: serverTimestamp()
         });
+        void pushNotify(currentUser.uid, finalStatus === 'Approved' ? `Assignment Approved! 🎉` : `Assignment Needs Correction ❌`, finalStatus === 'Approved' ? unlockInfo.message : `Your assignment for Day ${dayIndex + 1} did not meet requirements: "${cleanReason}". Please fix and resubmit.`);
+
+        if (finalStatus === 'Approved') {
+          pushNotify(currentUser.uid, 'Day Complete! 🏁', unlockInfo.message);
+        }
 
         if (finalStatus === 'Approved') {
           showToast(unlockInfo.toast);
@@ -4991,8 +5334,9 @@ export default function StudentDashboard() {
 
     const startSettingsListener = () => {
       if (unsubSettings) return;
-      // Always use high-performance real-time Firestore listener to ensure absolute reliability
-      unsubSettings = onSnapshot(doc(db, 'settings', 'app'), (snapshot) => {
+      // One-shot read per session: portal-lock settings rarely change mid-session.
+      unsubSettings = () => {};
+      getDoc(doc(db, 'settings', 'app')).then((snapshot) => {
         if (!isSubscribed) return;
         if (snapshot.exists()) {
           const data = snapshot.data();
@@ -5000,22 +5344,24 @@ export default function StudentDashboard() {
           safeStorage.setItem('ciya_cached_app_settings', JSON.stringify(data));
           safeStorage.setItem('ciya_auto_approval_enabled', data.autoApprovalEnabled !== false ? 'true' : 'false');
         }
-      }, (error) => {
-        console.warn("Soft handling direct real-time settings app listener error:", error);
+      }).catch((error) => {
+        console.warn("Soft handling settings app fetch error:", error);
       });
     };
 
     const startLeaderboardConfigListener = () => {
       if (unsubLeaderboard) return;
-      unsubLeaderboard = onSnapshot(doc(db, 'settings', 'leaderboard_config'), (snapshot) => {
+      // One-shot read per session.
+      unsubLeaderboard = () => {};
+      getDoc(doc(db, 'settings', 'leaderboard_config')).then((snapshot) => {
         if (!isSubscribed) return;
         if (snapshot.exists()) {
           const data = snapshot.data();
           setLeaderboardConfig(data);
           safeStorage.setItem('ciya_cached_leaderboard_config', JSON.stringify(data));
         }
-      }, (error) => {
-        console.warn("Error in real-time leaderboard config listener:", error);
+      }).catch((error) => {
+        console.warn("Error loading leaderboard config:", error);
       });
     };
 
@@ -5054,6 +5400,14 @@ export default function StudentDashboard() {
           profileData = autoApproveIfNeeded(profileData);
           setUserProfile(profileData);
           safeStorage.setItem('ciya_cached_profile', JSON.stringify(profileData));
+          // The first-login routing decision happens behind the loading gate:
+          // a temporary-password profile keeps the spinner up while the
+          // redirect effect sends the student to the password-setup page.
+          if (profileData.passwordChangeRequired === true) {
+            setPasswordGatePending(true);
+          } else {
+            setPasswordGatePending(false);
+          }
           if (!cleanupPerformedRef.current) {
             cleanupPerformedRef.current = true;
             cleanUpOldSubmissionsLocal(activeUid, profileData.progress);
@@ -5081,6 +5435,7 @@ export default function StudentDashboard() {
               });
               setUserProfile(mockProfile);
               safeStorage.setItem('ciya_cached_profile', JSON.stringify(mockProfile));
+              setPasswordGatePending(false);
             } else {
               const newProfile = {
                 fullName: currentUser.displayName || currentUser.email?.split('@')[0] || 'CIYA Scholar',
@@ -5097,6 +5452,7 @@ export default function StudentDashboard() {
               });
               setUserProfile(newProfile);
               safeStorage.setItem('ciya_cached_profile', JSON.stringify(newProfile));
+              setPasswordGatePending(false);
             }
           }
         }
@@ -5112,6 +5468,12 @@ export default function StudentDashboard() {
             profileData = autoApproveIfNeeded(profileData);
             setUserProfile(profileData);
             safeStorage.setItem('ciya_cached_profile', JSON.stringify(profileData));
+            // Same first-login decision on the direct-read fallback path.
+            if (profileData.passwordChangeRequired === true) {
+              setPasswordGatePending(true);
+            } else {
+              setPasswordGatePending(false);
+            }
             if (!cleanupPerformedRef.current) {
               cleanupPerformedRef.current = true;
               cleanUpOldSubmissionsLocal(activeUid, profileData.progress);
@@ -5137,6 +5499,7 @@ export default function StudentDashboard() {
                 await setDoc(doc(db, 'users', activeUid), mockProfile);
                 setUserProfile(mockProfile);
                 safeStorage.setItem('ciya_cached_profile', JSON.stringify(mockProfile));
+                setPasswordGatePending(false);
               } else {
                 const newProfile = {
                   fullName: currentUser.displayName || currentUser.email?.split('@')[0] || 'CIYA Scholar',
@@ -5151,6 +5514,7 @@ export default function StudentDashboard() {
                 await setDoc(doc(db, 'users', activeUid), newProfile);
                 setUserProfile(newProfile);
                 safeStorage.setItem('ciya_cached_profile', JSON.stringify(newProfile));
+                setPasswordGatePending(false);
               }
             }
           }
@@ -5175,6 +5539,41 @@ export default function StudentDashboard() {
     };
   }, [currentUser]);
 
+  // Live leaderboard: native RTDB listener on the cohort board shown to this student.
+  useEffect(() => {
+    if (coursesViewTab !== 'leaderboard') return;
+    if (!currentUser?.uid) return;
+    const studentCohort = (userProfile as any)?.cohort || 'Cohort 4';
+    const isLegacy = studentCohort === 'Cohort 1' || studentCohort === 'Cohort 2';
+    const active = selectedLeaderboardCohort || (!isLegacy ? studentCohort : 'Cohort 4');
+    const unsubBoard = subscribeCohortLeaderboard(
+      active,
+      (entries) => {
+        setLiveLeaderboardEntries(entries);
+        if (entries.length > 0) cacheLiveLeaderboard(active, entries);
+      },
+      () => setLiveLeaderboardEntries(null)
+    );
+    return () => unsubBoard();
+  }, [coursesViewTab, selectedLeaderboardCohort, (userProfile as any)?.cohort, currentUser?.uid]);
+
+  // Mirror this student's own progress onto the live board whenever it changes
+  // (watched lessons, passed checks, quiz scores, completions).
+  const leaderboardProgressSignature = JSON.stringify((userProfile as any)?.progress || {});
+  useEffect(() => {
+    if (!currentUser?.uid || !(userProfile as any)?.progress) return;
+    const profEmail = String((currentUser as any)?.email || (userProfile as any)?.email || '').toLowerCase();
+    if ((userProfile as any)?.role === 'admin' || profEmail === 'developermike5@gmail.com') return;
+    const mirrorTimer = setTimeout(() => {
+      upsertLeaderboardEntry({
+        ...(userProfile as any),
+        uid: currentUser.uid,
+        email: (currentUser as any)?.email || (userProfile as any)?.email
+      } as any).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(mirrorTimer);
+  }, [leaderboardProgressSignature, currentUser?.uid]);
+
   const [timeLeft, setTimeLeft] = useState('');
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     const cached = safeStorage.getItem('ciya_cached_user');
@@ -5189,61 +5588,227 @@ export default function StudentDashboard() {
     return false;
   });
 
+  // App-wide presence: a signed-in user counts as online for as long as the
+  // app is open (not only inside Buzz chat), so the admin "Active Students
+  // Online" card reflects live data. Admins are written with role admin and
+  // are not counted as students.
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    const cleanup = initUserPresence(
+      {
+        uid: currentUser.uid,
+        name: userProfile?.fullName || currentUser.displayName || 'Student',
+        email: currentUser.email || '',
+        photoUrl: userProfile?.photoURL || currentUser.photoURL || ''
+      },
+      undefined,
+      { isAdmin }
+    );
+    return () => cleanup();
+  }, [currentUser?.uid, userProfile?.fullName, userProfile?.photoURL, isAdmin]);
+
   const [dbNotifications, setDbNotifications] = useState<any[]>([]);
+  // New students start on a clean slate: broadcast ("all") notifications
+  // created before this account existed stay history-only and never render
+  // for them. Addressed notifications (userId = their uid) only ever existed
+  // after their account, so they need no cutoff. Legacy profiles without a
+  // createdAt keep their full history.
+  const scopedDbNotifications = useMemo(() => {
+    const toSec = (v: any): number => {
+      if (!v) return 0;
+      if (typeof v === 'number') return v > 1e12 ? v / 1000 : v;
+      if (typeof v?.seconds === 'number') return v.seconds;
+      if (typeof v?.toMillis === 'function') return v.toMillis() / 1000;
+      if (typeof v === 'string') { const t = Date.parse(v); return Number.isNaN(t) ? 0 : t / 1000; }
+      return 0;
+    };
+    const accountSec = toSec(userProfile?.createdAt);
+    if (!accountSec) return dbNotifications;
+    return dbNotifications.filter((n: any) => {
+      const isBroadcast = n.userId === 'all' || n.type === 'system_broadcast';
+      if (!isBroadcast) return true;
+      const notifSec = toSec(n.createdAt);
+      return !notifSec || notifSec >= accountSec - 1;
+    });
+  }, [dbNotifications, userProfile?.createdAt]);
+  // Notification ids this account has personally read among broadcast
+  // ("all") notifications, backed by the readReceipts subcollection.
+  const [broadcastReadIds, setBroadcastReadIds] = useState<Set<string>>(new Set<string>());
+
+  // Direct per-notification read of this account's broadcast receipts. Fallback
+  // when the collection-group query fails, and the bell splash self-heal, so a
+  // cached or failed read can never hold a stale unread badge.
+  const recheckBroadcastReceipts = async (notifIds: string[]) => {
+    if (!currentUser?.uid || notifIds.length === 0) return;
+    const results = await Promise.all(
+      notifIds.map((id) =>
+        getDoc(doc(db, 'notifications', id, 'readReceipts', currentUser.uid))
+          .then((rs: any) => (rs.exists() && rs.data()?.isRead === true ? id : null))
+          .catch(() => null)
+      )
+    );
+    const mine = results.filter(Boolean) as string[];
+    if (mine.length > 0) setBroadcastReadIds((prev) => new Set([...prev, ...mine]));
+  };
 
   // Subscriptions to notifications
   useEffect(() => {
+    // Account-scoped, never session- or device-scoped: the moment the signed-in
+    // account changes (or signs out), this device's in-memory notification list
+    // and read receipts are wiped, so logging into a different account on the
+    // same phone can never inherit the previous account's history. The fresh
+    // list below is fetched for the new uid alone and scoped to that account's
+    // own createdAt.
+    setDbNotifications([]);
+    setBroadcastReadIds(new Set<string>());
     if (!currentUser) return;
     const targets = ['all', currentUser.uid];
     if (isAdmin) {
       targets.push('admins_group');
     }
+    // One-shot read per session instead of a paid live listener, re-read when the
+    // tab becomes visible after 5+ minutes so new notifications still land.
+    let cancelled = false;
+    let lastFetched = 0;
 
-    const q = query(
-      collection(db, 'notifications'),
-      where('userId', 'in', targets),
-      limit(50)
-    );
-    const unsubscribe = onSnapshot(q, (snap) => {
-      const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      list.sort((a: any, b: any) => {
-        const timeA = a.createdAt?.seconds || 0;
-        const timeB = b.createdAt?.seconds || 0;
-        return timeB - timeA;
-      });
-      setDbNotifications(list);
-    }, (error) => {
-      console.warn("Soft handling error loading db notifications:", error);
-    });
+    const load = async () => {
+      lastFetched = Date.now();
+      try {
+        const q = query(
+          collection(db, 'notifications'),
+          where('userId', 'in', targets),
+          limit(50)
+        );
+        const snap = await getDocs(q);
+        if (cancelled) return;
+        const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        list.sort((a: any, b: any) => {
+          const timeA = a.createdAt?.seconds || 0;
+          const timeB = b.createdAt?.seconds || 0;
+          return timeB - timeA;
+        });
+        // Broadcast ("all") notifications record reads per student in the
+        // readReceipts subcollection; addressed ones use isRead on the doc.
+        try {
+          const readsSnap = await getDocs(collectionGroup(db, 'readReceipts'));
+          const mine = new Set<string>(
+            readsSnap.docs
+              .filter(d => d.id === currentUser.uid && d.data()?.isRead === true)
+              .map(d => d.ref.parent.parent?.id)
+              .filter(Boolean) as string[]
+          );
+          if (!cancelled) setBroadcastReadIds(mine);
+        } catch (receiptErr) {
+          console.warn('Broadcast read-receipt query failed, falling back to direct reads:', receiptErr);
+          const broadcastIds = list
+            .filter((n: any) => n.userId === 'all' || n.type === 'system_broadcast')
+            .map((n: any) => n.id);
+          if (!cancelled) await recheckBroadcastReceipts(broadcastIds);
+        }
+        if (!cancelled) setDbNotifications(list);
+      } catch (error) {
+        console.warn("Soft handling error loading db notifications:", error);
+      }
+    };
+
+    notificationsRefreshRef = load;
+    load();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetched > 5 * 60 * 1000) load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    // When the Firestore network comes back on (the DB toggle or boot sync
+    // re-enabling it), re-read so cache-served state doesn't linger.
+    const onNetwork = (e: Event) => {
+      if ((e as CustomEvent).detail?.enabled) load();
+    };
+    window.addEventListener('firestore-network-status', onNetwork);
 
     return () => {
-      unsubscribe();
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('firestore-network-status', onNetwork);
     };
   }, [currentUser, isAdmin]);
 
-  const unreadNotificationsCount = dbNotifications.filter(x => !x.isRead).length;
+  // A notification counts as read for this account when the doc says so, or,
+  // for broadcasts, when this account has its own read receipt.
+  const notifIsRead = (n: any) =>
+    !!n.isRead || (!!currentUser?.uid && broadcastReadIds.has(n.id));
+
+
+  // Per-student notification channel settings, stored on users/{uid}.notificationPrefs.
+  // All three channels default ON, so a fresh student gets the push prompt out of the box.
+  const [notifPrefs, setNotifPrefs] = useState<{ email: boolean; inApp: boolean; push: boolean }>(() => ({ email: true, inApp: true, push: true }));
+  const [notifPrefsBusy, setNotifPrefsBusy] = useState<'email' | 'inApp' | 'push' | null>(null);
+  // One push-prompt offer per session: the settings tab can always re-offer it.
+  const pushBannerOfferedRef = useRef(false);
+  // In-app channel toggle: when the student switches in-app alerts off, the
+  // bell, splash and desk show nothing, exactly like an empty notifications list.
+  const visibleDbNotifications = notifPrefs.inApp ? scopedDbNotifications : [];
+  const unreadNotificationsCount = visibleDbNotifications.filter(x => !notifIsRead(x)).length;
+
+
 
   const handleMarkAsRead = async (id: string) => {
+    if (!currentUser?.uid) return;
+    setDbNotifications((prev) => prev.map((n: any) => (n.id === id ? { ...n, isRead: true } : n)));
     try {
-      await updateDoc(doc(db, 'notifications', id), { isRead: true });
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleMarkAllAsRead = async () => {
-    try {
-      const unreadList = dbNotifications.filter(x => !x.isRead);
-      for (const item of unreadList) {
-        await updateDoc(doc(db, 'notifications', item.id), { isRead: true });
+      const target = scopedDbNotifications.find((n: any) => n.id === id);
+      if (target && (target.userId === 'all' || target.type === 'system_broadcast')) {
+        // Broadcasts never flip the shared isRead flag: each account writes its
+        // own read receipt, so one person marking read does not affect others.
+        setBroadcastReadIds((prev) => new Set(prev).add(id));
+        await setDoc(doc(db, 'notifications', id, 'readReceipts', currentUser.uid), { isRead: true, readAt: serverTimestamp() }, { merge: true });
+      } else {
+        await updateDoc(doc(db, 'notifications', id), { isRead: true });
       }
     } catch (e) {
       console.error(e);
     }
   };
 
+  const handleMarkAllAsRead = async () => {
+    if (!currentUser?.uid) return;
+    setDbNotifications((prev) => prev.map((n: any) => ({ ...n, isRead: true })));
+    try {
+      const unreadList = scopedDbNotifications.filter((x: any) => !notifIsRead(x));
+      for (const item of unreadList) {
+        if (item.userId === 'all' || item.type === 'system_broadcast') {
+          setBroadcastReadIds((prev) => new Set(prev).add(item.id));
+          await setDoc(doc(db, 'notifications', item.id, 'readReceipts', currentUser.uid), { isRead: true, readAt: serverTimestamp() }, { merge: true });
+        } else {
+          await updateDoc(doc(db, 'notifications', item.id), { isRead: true });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Bell splash -> full Notification Desk. Remember where the student was so
+  // the desk's back button can return them there and reopen the splash.
+  const openNotificationsDesk = () => {
+    if (currentView !== 'notifications') {
+      notificationsReturnViewRef.current = currentView as typeof notificationsReturnViewRef.current;
+    }
+    setIsNotificationsPopupOpen(false);
+    handleViewChange('notifications', null);
+  };
+
+  const handleNotificationsBack = () => {
+    handleViewChange(notificationsReturnViewRef.current || 'courses', null);
+    setIsNotificationsPopupOpen(true);
+  };
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotificationsPopupOpen, setIsNotificationsPopupOpen] = useState(false);
+  // The bell opens a bottom splash showing the last five alerts. "See more"
+  // opens the full Notification Desk; its back button returns the student to
+  // where they were and reopens this splash.
+  const notificationsReturnViewRef = useRef<'courses' | 'prompts' | 'assignments' | 'kycb' | 'blog' | 'buzz'>('courses');
   const [isPWAInstallModalOpen, setIsPWAInstallModalOpen] = useState(false);
   const { isInstallable, isInstalled, isIOS, installApp, needRefresh, updateServiceWorker } = usePWAInstall();
   const [editingProfile, setEditingProfile] = useState(false);
@@ -5261,7 +5826,7 @@ export default function StudentDashboard() {
   // Auto-open login if guest in PWA mode
   useEffect(() => {
     const isPWA = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
-    if (!authChecking && !currentUser && isPWA) {
+    if (authResolvedRef.current && !authChecking && !currentUser && isPWA) {
       setIsLoginOpen(true);
     }
   }, [authChecking, currentUser]);
@@ -5275,15 +5840,170 @@ export default function StudentDashboard() {
     }
     return false;
   });
+
+  // First-login password gate: while a freshly signed-in student's live profile
+  // check is still in flight, hold the dashboard behind the loading spinner so
+  // a temporary-password student never sees the dashboard flash before being
+  // sent to the password-setup page. The gate only waits when there is no clean
+  // cached profile to trust (fresh login, new device, or a flagged cache);
+  // an established student with a clean cached profile renders instantly.
+  const [passwordGatePending, setPasswordGatePending] = useState(() => {
+    try {
+      const cachedProfile = safeStorage.getItem('ciya_cached_profile');
+      if (!cachedProfile) return true;
+      const parsed = JSON.parse(cachedProfile);
+      return parsed?.passwordChangeRequired === true;
+    } catch (e) {
+      return true;
+    }
+  });
+
+  // Safety valve: if the live profile read never lands (e.g. fully offline
+  // start), release the gate rather than trapping the student on the spinner.
+  useEffect(() => {
+    if (!passwordGatePending) return;
+    const t = setTimeout(() => setPasswordGatePending(false), 10000);
+    return () => clearTimeout(t);
+  }, [passwordGatePending]);
   
   const [activeSkillFilter, setActiveSkillFilter] = useState<string>('all');
   const [courseLevelFilter, setCourseLevelFilter] = useState<'beginner' | 'advanced'>(() => {
     return (safeStorage.getItem('ciya_course_level_filter') as 'beginner' | 'advanced') || 'beginner';
   });
   const [activeDurationFilter, setActiveDurationFilter] = useState<'standard' | 'express'>('standard');
+  // Branded banner that asks the student to turn on push notifications.
+  // Browsers require a tap before they will show the system permission prompt,
+  // so the ask is never fired automatically on page load.
+  const [showPushBanner, setShowPushBanner] = useState(false);
   const navigate = useNavigate();
 
-  const handleViewChange = (view: 'courses' | 'profile' | 'prompts' | 'notifications' | 'assignments' | 'kycb' | 'blog' | 'buzz', cId: string | null = null) => {
+  // Push notifications: register the student's FCM token and surface foreground
+  // pushes as branded CIYA toasts. Never refreshes the app. Permission is only
+  // requested through the user-tapped banner below (browsers block auto asks).
+  useEffect(() => {
+    // Admins register too, so the academy admin can receive and test pushes.
+    if (!currentUser?.uid) return;
+    let cancelled = false;
+    const permission = getPushPermissionState();
+    if (permission === 'granted') {
+      registerStudentPush(currentUser.uid, (title, body) => {
+        if (!cancelled) showCiyaToast(title ? `${title}: ${body}` : body);
+      });
+    } else if (permission === 'default') {
+      // Keep offering on every fresh load until the student answers, so the
+      // prompt is never permanently lost. "Not now" only hides it this session.
+      if (!cancelled) setShowPushBanner(true);
+    }
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.uid, isAdmin]);
+
+  // The banner tap is the browser gesture that unlocks the permission prompt.
+  const handleEnablePush = async () => {
+    if (!currentUser?.uid) return;
+    const ok = await registerStudentPush(currentUser.uid, (title, body) => {
+      showCiyaToast(title ? `${title}: ${body}` : body);
+    });
+    if (ok) {
+      showCiyaToast('Push notifications are on for this device.');
+    } else {
+      showCiyaToast('Push notifications could not be turned on. Check site settings if it was blocked.');
+    }
+    setShowPushBanner(false);
+  };
+
+  const handleDismissPushBanner = () => {
+    setShowPushBanner(false);
+  };
+
+  // Hydrate the channel settings from the loaded profile, then offer the push
+  // enable banner exactly once per session when push is switched on and the
+  // browser has not answered the permission question yet.
+  useEffect(() => {
+    const p: any = userProfile?.notificationPrefs;
+    if (!p || typeof p !== 'object') return;
+    const next = { email: p.email !== false, inApp: p.inApp !== false, push: p.push !== false };
+    setNotifPrefs((cur) => (cur.email === next.email && cur.inApp === next.inApp && cur.push === next.push ? cur : next));
+    if (next.push && !pushBannerOfferedRef.current && getPushPermissionState() === 'default') {
+      pushBannerOfferedRef.current = true;
+      setShowPushBanner(true);
+    }
+  }, [userProfile?.notificationPrefs]);
+
+  // Notification settings tab: toggle one of the three channels. Switching push
+  // ON is the user tap that unlocks the browser permission prompt (the enable
+  // banner appears right away); switching it OFF removes this device's token so
+  // the server stops sending pushes to it.
+  const handleToggleNotifPref = async (channel: 'email' | 'inApp' | 'push') => {
+    if (!currentUser?.uid || notifPrefsBusy) return;
+    const next = { ...notifPrefs, [channel]: !notifPrefs[channel] } as { email: boolean; inApp: boolean; push: boolean };
+    setNotifPrefs(next);
+    setNotifPrefsBusy(channel);
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), { notificationPrefs: next });
+    } catch (err) {
+      console.warn('Could not save notification preference:', err);
+      setNotifPrefs(notifPrefs);
+      showCiyaToast('Could not save that setting. Try again.');
+      setNotifPrefsBusy(null);
+      return;
+    }
+    setNotifPrefsBusy(null);
+    if (channel === 'push') {
+      if (next.push) {
+        if (getPushPermissionState() === 'granted') {
+          const ok = await registerStudentPush(currentUser.uid, (title, body) => {
+            showCiyaToast(title ? `${title}: ${body}` : body);
+          });
+          showCiyaToast(ok ? 'Push notifications are on for this device.' : 'Push could not finish registering on this device.');
+        } else {
+          pushBannerOfferedRef.current = true;
+          setShowPushBanner(true);
+        }
+      } else {
+        await unregisterStudentPush(currentUser.uid);
+      }
+    }
+  };
+
+  const [pushTestBusy, setPushTestBusy] = useState(false);
+  const [pushTestMsg, setPushTestMsg] = useState<string | null>(null);
+
+  // Admin-only: one-tap test that enables notifications on THIS device (the
+  // browser prompt appears right from this tap), registers the device for push
+  // and sends one real test alert to it, so a broken device shows its exact
+  // error immediately.
+  const handleAdminTestPush = async () => {
+    if (!currentUser?.uid || pushTestBusy) return;
+    setPushTestBusy(true);
+    setPushTestMsg(null);
+    const ok = await registerStudentPush(currentUser.uid, (title, body) => {
+      showCiyaToast(title ? `${title}: ${body}` : body);
+    });
+    if (!ok) {
+      setPushTestMsg(`Could not enable push on this device. ${getPushRegistrationError() || ''}`.trim());
+      setPushTestBusy(false);
+      return;
+    }
+    const res = await sendPushRequest(currentUser.uid, 'CIYA test push', 'If you can read this, push notifications work on this device.');
+    if (res.ok && res.sent > 0) {
+      setPushTestMsg('Test push sent. Look for the CIYA notification on this device.');
+    } else if (res.ok && res.recipients === 0) {
+      setPushTestMsg('Enabled, but the server found no push token for this device.');
+    } else {
+      setPushTestMsg(`Server replied: recipients ${res.recipients}, sent ${res.sent}, failed ${res.failed}.`);
+    }
+    setPushTestBusy(false);
+  };
+
+  const menuReturnViewRef = useRef<'courses' | 'prompts' | 'notifications' | 'assignments' | 'kycb' | 'blog' | 'buzz'>('courses');
+  const handleViewChange = (view: 'courses' | 'profile' | 'membership' | 'quizscores' | 'prompts' | 'notifications' | 'assignments' | 'kycb' | 'blog' | 'buzz' | 'notificationsettings', cId: string | null = null) => {
+    // Menu sections (Profile / Membership / Quiz Score Sheet) live under the More
+    // menu popup: remember where the user was so Back can return them there.
+    if ((view === 'profile' || view === 'membership' || view === 'quizscores' || view === 'notificationsettings') &&
+        !(currentView === 'profile' || currentView === 'membership' || currentView === 'quizscores' || currentView === 'notificationsettings')) {
+      menuReturnViewRef.current = currentView;
+    }
     setCurrentView(view);
     setSelectedCourseId(cId);
     setIsMobileMenuOpen(false);
@@ -5291,6 +6011,85 @@ export default function StudentDashboard() {
       navigate(`/dashboard?view=${view}&courseId=${cId}`);
     } else {
       navigate(`/dashboard?view=${view}`);
+    }
+  };
+
+  const handleSectionBack = () => {
+    handleViewChange(menuReturnViewRef.current || 'courses', null);
+    setIsMobileMenuOpen(true);
+  };
+
+  const handleGatedSelectCourseId = (cId: string | null) => {
+    if (!cId || isAdmin || isCourseHydrated(cId)) { handleSelectCourseId(cId); return; }
+    setUnlockGate({ courseId: cId, codeType: courseCodeGates[cId] || 'ciya', busy: false, error: null });
+  };
+
+  // Public preview: open a course's full details page without any enrollment or
+  // access-code gate. The access code is only demanded when the student clicks
+  // "Enter the Classroom" at the bottom of the details page.
+  const handlePreviewCourseId = (cId: string | null) => {
+    setSelectedCourseId(cId);
+    if (cId) {
+      navigate(`/dashboard?view=${currentView}&courseId=${cId}`);
+    } else {
+      navigate(`/dashboard?view=${currentView}`);
+    }
+  };
+
+  const handleUnlockSubmit = async (code: string) => {
+    if (!unlockGate || !code) return;
+    const { courseId } = unlockGate;
+    setUnlockGate((g) => (g ? { ...g, busy: true, error: null } : g));
+    const res = await fetchServerCourseGated(courseId, code);
+    if (res.status === 'ok') {
+      coursesStore.upsertFromServer([res.course]);
+      applyServerCourse(res.course);
+      setCourseCodeGates((prev) => {
+        const next = { ...prev };
+        delete next[courseId];
+        return next;
+      });
+      gateCheckedIdsRef.current.add(courseId);
+      // Persist the unlock on the profile so future sessions open the course
+      // straight away instead of asking for the code again.
+      const unlockedAt = new Date().toISOString();
+      const nextProgress: Record<string, any> = { ...(userProfile?.progress || {}) };
+      nextProgress[courseId] = {
+        ...(nextProgress[courseId] || {}),
+        accessStatus: 'active',
+        durationMode: 'standard',
+        unlockedAt,
+        createdAt: nextProgress[courseId]?.createdAt || unlockedAt
+      };
+      const existingRegistered = Array.isArray(userProfile?.registeredCourses) ? userProfile.registeredCourses : [];
+      const updatedRegisteredCourses = Array.from(new Set([...existingRegistered, courseId]));
+      const updatedProfile = { ...userProfile, progress: nextProgress, registeredCourses: updatedRegisteredCourses };
+      setUserProfile(updatedProfile);
+      safeStorage.setItem('ciya_cached_profile', JSON.stringify(updatedProfile));
+      if (currentUser?.uid) {
+        updateDoc(doc(db, 'users', currentUser.uid), {
+          progress: nextProgress,
+          registeredCourses: updatedRegisteredCourses,
+          updatedAt: serverTimestamp()
+        }).catch((persistErr: any) => console.warn("Unlock persistence failed:", persistErr));
+      }
+      const unlockedCourseTitle = courses.find((c) => c.id === courseId)?.title || registeredCoursesList.find((c) => c.id === courseId)?.title || 'your course';
+      pushNotify(currentUser.uid, 'Course Unlocked 🎓', `You now have full access to "${unlockedCourseTitle}". Open it and start learning.`, `/dashboard?view=courses&courseId=${courseId}`);
+      setUnlockGate(null);
+      handleSelectCourseId(courseId);
+      navigate(`/dashboard?view=courses&courseId=${courseId}&syllabus=false`);
+    } else if (res.status === 'incomplete-code') {
+      setUnlockGate((g) => (g ? { ...g, busy: false, error: 'That code looks incomplete. Your CIYA code looks like CIYA-XXXX-XXXX: copy the whole code, including the CIYA- prefix, from your welcome email.' } : g));
+    } else if (res.status === 'wrong-course') {
+      const boundTitle = (registeredCoursesList.find((c) => c.id === res.boundCourseId) || courses.find((c) => c.id === res.boundCourseId))?.title;
+      const triedTitle = courses.find((c) => c.id === courseId)?.title;
+      const where = boundTitle ? `"${boundTitle}"` : 'your first registered course';
+      const tried = triedTitle ? `"${triedTitle}"` : 'this course';
+      setUnlockGate((g) => (g ? { ...g, busy: false, error: `That is your own CIYA access code, but it unlocks ${where}, not ${tried}. Open ${where} from your course list instead.` } : g));
+    } else if (res.status === 'invalid-code') {
+      setUnlockGate((g) => (g ? { ...g, busy: false, error: 'That code is not valid. Check your email or ask admin support.' } : g));
+    } else {
+      setUnlockGate((g) => (g ? { ...g, busy: false, error: (('message' in res && res.message) || 'Could not verify the code right now. Please try again.') } : g));
     }
   };
 
@@ -5304,7 +6103,7 @@ export default function StudentDashboard() {
           const slot: any = userProfile?.beginnerEnrollment;
           const slotBlocks = !!slot && !!slot.courseId && slot.courseId !== cId && !slot.completed;
           if (!isRegistered && (!hasCompletedFirstCourse || slotBlocks)) {
-            alert("Access Restricted: You must fully complete your current free (Beginner) course 100% before enrolling in another Beginner course. Paid courses are not affected.");
+            showCiyaToast("Access Restricted: You must fully complete your current free (Beginner) course 100% before enrolling in another Beginner course. Paid courses are not affected.");
             return;
           }
         }
@@ -5391,7 +6190,7 @@ export default function StudentDashboard() {
     const activeAssignCourseId = selectedAssignCourseId || (registeredCoursesList && registeredCoursesList[0]?.id);
     let registeredCourse = registeredCoursesList.find(c => c.id === activeAssignCourseId) || registeredCoursesList[0];
     if (!registeredCourse) {
-      alert("No active course path assigned to submit an assignment for.");
+      showCiyaToast("No active course path assigned to submit an assignment for.");
       return;
     }
 
@@ -5410,7 +6209,7 @@ export default function StudentDashboard() {
     const existingSub = allMySubmissions.find(s => s.courseId === registeredCourse.id && s.dayIndex === submitDayIndex);
     if (existingSub && !isAdmin) {
       if (existingSub.status !== 'Disapproved') {
-        alert(`You have already submitted an assignment for Day ${submitDayIndex + 1} which is currently in '${existingSub.status}' status. You cannot submit multiple assignments for the same day unless disapproved.`);
+        showCiyaToast(`You have already submitted an assignment for Day ${submitDayIndex + 1} which is currently in '${existingSub.status}' status. You cannot submit multiple assignments for the same day unless disapproved.`);
         return;
       }
     }
@@ -5433,7 +6232,7 @@ export default function StudentDashboard() {
     })();
 
     if (submitDayIndex > lastUnlockedDayIdx) {
-      alert(`Day ${submitDayIndex + 1} assignment is currently locked. Complete preceding days' lessons and assignments to unlock!`);
+      showCiyaToast(`Day ${submitDayIndex + 1} assignment is currently locked. Complete preceding days' lessons and assignments to unlock!`);
       return;
     }
 
@@ -5442,12 +6241,12 @@ export default function StudentDashboard() {
     const hasText = !!submitText.trim();
 
     if (!hasImages && !hasLink && !hasText) {
-      alert("Please provide at least one submission option: paste a live link, write a description, or upload a screenshot image.");
+      showCiyaToast("Please provide at least one submission option: paste a live link, write a description, or upload a screenshot image.");
       return;
     }
 
     if (uploadedImages.length > 3) {
-      alert("You may upload a maximum of 3 screenshot images.");
+      showCiyaToast("You may upload a maximum of 3 screenshot images.");
       return;
     }
 
@@ -5538,6 +6337,17 @@ export default function StudentDashboard() {
           autoApproveAt: autoApproveAt,
           createdAt: serverTimestamp()
         });
+        assignmentsRefreshRef?.();
+      }
+
+      if (finalStatus === 'Pending') {
+        void dispatchNotification({
+          userIds: [currentUser.uid],
+          title: 'Assignment submitted \u2713',
+          message: 'Your assignment was received and is awaiting review by the Academy team. You will be notified the moment it is graded.',
+          type: 'assignment_submitted',
+          triggeredBy: 'CIYA System'
+        });
       }
 
       const submissionData = {
@@ -5588,6 +6398,7 @@ export default function StudentDashboard() {
           triggeredBy: 'Academy Coordinator',
           createdAt: serverTimestamp()
         });
+        void pushNotify(currentUser.uid, finalStatus === 'Approved' ? `Assignment Approved! 🎉` : `Assignment Needs Correction ❌`, finalStatus === 'Approved' ? unlockInfo.message : `Your assignment for Day ${submitDayIndex + 1} did not meet requirements: "${cleanReason}". Please fix and resubmit.`);
 
         if (finalStatus === 'Approved') {
           showToast(unlockInfo.toast);
@@ -5611,7 +6422,7 @@ export default function StudentDashboard() {
       setUploadedImages([]);
     } catch (e: any) {
       console.error(e);
-      alert("Error submitting assignment: " + e.message);
+      showCiyaToast("Error submitting assignment: " + e.message);
     } finally {
       setSubmittingAssignment(false);
     }
@@ -5630,42 +6441,54 @@ export default function StudentDashboard() {
   const [activationCode, setActivationCode] = useState('');
   const [activationError, setActivationError] = useState('');
   const [showCongratsPopup, setShowCongratsPopup] = useState(false);
+  const [advancedUnlockedCourse, setAdvancedUnlockedCourse] = useState<any | null>(null);
   const [courseCompletionModal, setCourseCompletionModal] = useState<any | null>(null);
   const [unlocking, setUnlocking] = useState(false);
 
   const handleVerifyCode = async () => {
     setActivationError('');
     const codeEntered = activationCode.trim().toUpperCase();
-    const targetCode = (userProfile?.adminCode || '').trim().toUpperCase();
-    
+
     if (!codeEntered) {
-      setActivationError('Please enter your activation code.');
+      setActivationError('Please enter your access code.');
       return;
     }
-    
-    if (codeEntered === targetCode) {
-      setUnlocking(true);
-      try {
-        const updatedProfile = {
-          ...userProfile,
-          isDashboardUnlocked: true
-        };
-        setUserProfile(updatedProfile);
-        safeStorage.setItem('ciya_cached_profile', JSON.stringify(updatedProfile));
 
-        await updateDoc(doc(db, 'users', currentUser.uid), {
-          isDashboardUnlocked: true,
-          updatedAt: serverTimestamp()
-        });
-        setShowCongratsPopup(true);
-      } catch (err) {
-        console.error('Error unlocking dashboard:', err);
-        setActivationError('Unlock sync failed, please try again.');
-      } finally {
-        setUnlocking(false);
+    setUnlocking(true);
+    try {
+      // The access code from the welcome email is the one true key; it is
+      // verified server-side because student clients can never read the
+      // stored code.
+      const idToken = await currentUser.getIdToken();
+      const res = await fetch('/.netlify/functions/access-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'verify', idToken, code: codeEntered })
+      });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok || !data?.ok) {
+        setActivationError(data?.reason === 'incomplete'
+          ? 'That code looks incomplete. Your CIYA code looks like CIYA-XXXX-XXXX: copy the whole code, including the CIYA- prefix, from your welcome email.'
+          : 'Invalid access code. Please check the welcome email we sent you.');
+        return;
       }
-    } else {
-      setActivationError('Invalid activation code. Please check with your Admissions administrator.');
+      const updatedProfile = {
+        ...userProfile,
+        isDashboardUnlocked: true
+      };
+      setUserProfile(updatedProfile);
+      safeStorage.setItem('ciya_cached_profile', JSON.stringify(updatedProfile));
+
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        isDashboardUnlocked: true,
+        updatedAt: serverTimestamp()
+      });
+      setShowCongratsPopup(true);
+    } catch (err) {
+      console.error('Error unlocking dashboard:', err);
+      setActivationError('Unlock sync failed, please try again.');
+    } finally {
+      setUnlocking(false);
     }
   };
 
@@ -5679,7 +6502,7 @@ export default function StudentDashboard() {
     const params = new URLSearchParams(window.location.search);
     const isPWA = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
     
-    if ((params.get('login') === 'true' || isPWA) && !currentUser) {
+    if (authResolvedRef.current && (params.get('login') === 'true' || isPWA) && !currentUser) {
       setIsLoginOpen(true);
     }
   }, [currentUser, authChecking]);
@@ -5688,7 +6511,10 @@ export default function StudentDashboard() {
     let unsubSnapshot: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      authResolvedRef.current = true;
       if (user) {
+        // Signed in: never keep the auto-opened login modal up.
+        setIsLoginOpen(false);
         // A pending first-login (invited admin still on a temporary password) must
         // never reach any dashboard, including this one, even via Back
         const pendingFirstLogin = safeStorage.getItem('ciya_pending_first_login');
@@ -5736,6 +6562,22 @@ export default function StudentDashboard() {
         };
         
         loadInitialProfile();
+
+        // Daily engagement touch for the re-engagement email ladder:
+        // one users-doc write per device per day records lastEngagedAt so
+        // the reminder job knows this student is still active.
+        try {
+          const touchKey = `ciya_engaged_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
+          if (safeGetItem(touchKey) !== '1') {
+            try { localStorage.setItem(touchKey, '1'); } catch { /* private mode */ }
+            updateDoc(doc(db, 'users', user.uid), {
+              lastEngagedAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            }).catch((touchErr: unknown) => console.warn('engagement touch failed:', touchErr));
+          }
+        } catch (touchErr) {
+          console.warn('engagement touch failed:', touchErr);
+        }
 
         // 2. Perform admin verification asynchronously in the background
         if (user.email?.toLowerCase() === 'developermike5@gmail.com') {
@@ -5791,6 +6633,7 @@ export default function StudentDashboard() {
         setCurrentUser(null);
         setUserProfile(null);
         setAuthChecking(false);
+        setPasswordGatePending(true);
       }
     });
 
@@ -5861,6 +6704,48 @@ export default function StudentDashboard() {
     setCourses(cached || []);
     setLoading(false);
   }, [authChecking]);
+
+  // Merge a freshly hydrated server copy of one course straight into state so
+  // the classroom renders even before (or besides) the store broadcast lands.
+  const applyServerCourse = (incoming: any) => {
+    if (!incoming?.id) return;
+    setCourses((prev: any[]) => {
+      const hasDays = (c: any) => Array.isArray(c?.days) && c.days.length > 0;
+      const i = prev.findIndex((c: any) => c.id === incoming.id);
+      if (i < 0) return [...prev, incoming];
+      if (hasDays(incoming) || !hasDays(prev[i])) {
+        const next = prev.slice();
+        next[i] = incoming;
+        return next;
+      }
+      return prev;
+    });
+  };
+
+  // Subscribe to the shared course store: per-course hydration (students) and
+  // boot synchronization both broadcast here, so the classroom gets the real
+  // course content even when the local cache started as a stub copy.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hasDays = (c: any) => Array.isArray(c?.days) && c.days.length > 0;
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!Array.isArray(detail) || detail.length === 0) return;
+      setCourses((prev: any[]) => {
+        if (!prev || prev.length === 0) return detail as any[];
+        const byId = new Map(prev.map((c: any) => [c.id, c]));
+        detail.forEach((c: any) => {
+          if (!c?.id) return;
+          const cur = byId.get(c.id);
+          // Never let a dayless stub copy replace a hydrated course with real days
+          if (!cur || hasDays(c) || !hasDays(cur)) byId.set(c.id, c);
+        });
+        return Array.from(byId.values());
+      });
+    };
+    window.addEventListener('ciya_courses_updated', handler);
+    return () => window.removeEventListener('ciya_courses_updated', handler);
+  }, []);
 
   const isProfileRegisteredForCourse = (profile: any, course: any): boolean => {
     if (!profile || !course) return false;
@@ -6009,6 +6894,58 @@ export default function StudentDashboard() {
     });
   }, [courses, userProfile, isAdmin]);
 
+  const [courseCodeGates, setCourseCodeGates] = useState<Record<string, 'ciya' | 'beginner' | 'advanced'>>({});
+  const [gateCheckedIds, setGateCheckedIds] = useState<Set<string>>(new Set());
+  const gateCheckedIdsRef = useRef<Set<string>>(new Set());
+  const [unlockGate, setUnlockGate] = useState<{ courseId: string; codeType: 'ciya' | 'beginner' | 'advanced'; busy: boolean; error: string | null } | null>(null);
+
+  // Pull the latest published copy of every course this student is registered
+  // for from the protected Cloudinary course store, so admin edits and new
+  // courses show up live without a new deploy. Falls back to the bundled copy
+  // if the store is unreachable. Runs once per course per session.
+  useEffect(() => {
+    if (!currentUser || isAdmin) return;
+    const ids = new Set<string>();
+    const rc = userProfile?.registeredCourses;
+    if (Array.isArray(rc)) {
+      rc.forEach((x: any) => {
+        if (typeof x === 'string') ids.add(x);
+        else if (x && typeof x === 'object' && x.id) ids.add(String(x.id));
+      });
+    }
+    const prog = userProfile?.progress;
+    if (prog && typeof prog === 'object') {
+      Object.keys(prog).forEach((k) => {
+        if (prog[k]?.accessStatus !== 'revoked') ids.add(k);
+      });
+    }
+    // Also ask the server about the courses this student's onboarding pathway
+    // matched. A course already unlocked with their CIYA code hydrates open on
+    // a fresh session instead of demanding the code again; the server still
+    // enforces the gate (it returns the course only when the code is bound to
+    // it) so an untouched course just comes back needing its code.
+    registeredCoursesList.forEach((c) => {
+      if (!c.isCloned && c.durationMode !== 'express') ids.add(c.id);
+    });
+    if (ids.size === 0) return;
+    let cancelled = false;
+    (async () => {
+      for (const id of Array.from(ids)) {
+        if (cancelled || gateCheckedIdsRef.current.has(id)) continue;
+        const res = await fetchServerCourseGated(id);
+        if (cancelled) return;
+        gateCheckedIdsRef.current.add(id);
+        setGateCheckedIds((prev) => { const next = new Set(prev); next.add(id); return next; });
+        if (res.status === 'ok') {
+          coursesStore.upsertFromServer([res.course]);
+          applyServerCourse(res.course);
+        }
+        else if (res.status === 'needs-code') setCourseCodeGates((prev) => ({ ...prev, [id]: res.codeType }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentUser?.uid, isAdmin, userProfile?.registeredCourses, registeredCoursesList]);
+
   // Helper to check if student has completed their first course path (at least one registered course is 100% completed)
   const hasCompletedFirstCourse = useMemo((): boolean => {
     if (isAdmin) return true;
@@ -6119,13 +7056,24 @@ export default function StudentDashboard() {
         });
       }
 
-      alert("Profile photo uploaded successfully!");
+      showCiyaToast("Profile photo uploaded successfully!");
     } catch (err) {
       console.error("Failed to upload profile photo:", err);
-      alert("Failed to upload profile photo. Please try again.");
+      showCiyaToast("Failed to upload profile photo. Please try again.");
     } finally {
       setUploadingProfilePhoto(false);
     }
+  };
+
+  const openProfileEditor = () => {
+    const fn = (userProfile?.fullName || '').trim();
+    const parts = fn ? fn.split(/\s+/) : [];
+    setUserProfile(prev => ({
+      ...(prev || {}),
+      firstName: prev?.firstName || parts[0] || '',
+      lastName: prev?.lastName || parts.slice(1).join(' ') || ''
+    }));
+    setEditingProfile(true);
   };
 
   const handleProfileSave = async (e: React.FormEvent) => {
@@ -6133,18 +7081,23 @@ export default function StudentDashboard() {
     if (!currentUser || !userProfile) return;
     setProfileSaving(true);
     try {
+      const fullName = [userProfile.firstName, userProfile.lastName].filter(Boolean).join(' ').trim() || userProfile.fullName;
+      const updated = { ...userProfile, fullName };
       await updateDoc(doc(db, 'users', currentUser.uid), {
-        fullName: userProfile.fullName,
+        fullName,
+        firstName: userProfile.firstName || '',
+        lastName: userProfile.lastName || '',
         whatsapp: userProfile.whatsapp,
         state: userProfile.state,
         goal: userProfile.goal,
-        photoURL: userProfile.photoURL || '',
+        photoURL: updated.photoURL || '',
         updatedAt: serverTimestamp()
       });
-      safeStorage.setItem('ciya_cached_profile', JSON.stringify(userProfile));
+      setUserProfile(updated);
+      safeStorage.setItem('ciya_cached_profile', JSON.stringify(updated));
       safeStorage.setItem('ciya_cached_profile_time', Date.now().toString());
       setEditingProfile(false);
-      alert('Profile updated successfully!');
+      showCiyaToast('Profile updated successfully!');
     } catch (error) {
       console.error(error);
     } finally {
@@ -6246,7 +7199,7 @@ export default function StudentDashboard() {
     const localHour = nigeriaDate.getHours();
 
     if (localHour >= 5 && localHour < 12) {
-      return { text: "Good Morning", emoji: "🌅", desc: "Start your day by building something remarkable today!" };
+      return { text: "Good Morning", emoji: "🌅", desc: "Start your day by learning something remarkable today!" };
     } else if (localHour >= 12 && localHour < 17) {
       return { text: "Good Afternoon", emoji: "☀️", desc: "Keep up the momentum! Consistency is the secret of tech experts." };
     } else if (localHour >= 17 && localHour < 22) {
@@ -6255,6 +7208,24 @@ export default function StudentDashboard() {
       return { text: "Good Night", emoji: "🌙", desc: "Late night coding creates champions. Secure your learning progress before rest!" };
     }
   }, []);
+
+  if (webBlocked) {
+    // A phone browser (not the installed app): the course portal gives way to
+    // the app-install guide so the student installs CIYA and continues
+    // learning inside the app.
+    return (
+      <div className="min-h-screen font-sans">
+        <InstallGuide
+          footerNote={
+            <span>
+              <b className="text-amber-400">The course portal is app-only on phones.</b> Install the CIYA app
+              and open it from your home screen to continue learning. The site still works normally on a computer.
+            </span>
+          }
+        />
+      </div>
+    );
+  }
 
   if (authChecking) {
     return (
@@ -6290,6 +7261,20 @@ export default function StudentDashboard() {
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-6">
         <div className="flex flex-col items-center justify-center max-w-sm w-full text-center animate-pulse">
           <BrandingLogo size="lg" theme="light" />
+        </div>
+      </div>
+    );
+  }
+
+  // First-login gate: hold the branded spinner until the live profile check
+  // decides whether this student goes straight in or to the password page.
+  if (passwordGatePending) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-6">
+        <div className="flex flex-col items-center justify-center max-w-sm w-full text-center">
+          <div className="w-12 h-12 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mb-6" />
+          <BrandingLogo size="md" theme="light" />
+          <p className="text-slate-600 text-sm font-extrabold tracking-tight mt-4">Verifying your account...</p>
         </div>
       </div>
     );
@@ -6488,6 +7473,18 @@ export default function StudentDashboard() {
     );
   }
 
+  // Hard gate: a student still on the temporary password never sees dashboard
+  // content, not even for a flash. The redirect effect below sends them to the
+  // permanent-password screen; this neutral screen covers the moment before it
+  // lands, so nothing of the dashboard renders first.
+  if (userProfile?.passwordChangeRequired === true) {
+    return (
+      <div className="h-screen h-[100dvh] bg-slate-950 flex items-center justify-center font-sans">
+        <div className="text-teal-300 text-sm font-bold animate-pulse">Preparing your account...</div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen h-[100dvh] bg-slate-50 flex font-sans overflow-hidden">
       {showCongratsPopup && <FallingFlowers />}
@@ -6495,9 +7492,15 @@ export default function StudentDashboard() {
       {/* Desktop Sidebar navigation (hidden on mobile, or when chat is active) */}
       <aside className={`hidden md:flex md:w-64 bg-slate-900 border-r border-slate-800 flex-col md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-30 shrink-0 overflow-y-auto ${isBuzzChatActive ? 'hidden md:hidden' : ''}`}>
         <div className="p-6 flex flex-col gap-1 relative">
-          <Link to="/" className="hover:opacity-85 transition-opacity">
-            <BrandingLogo size="sm" />
-          </Link>
+          {CIYA_IS_STANDALONE ? (
+            <div className="select-none" aria-hidden="true">
+              <BrandingLogo size="sm" />
+            </div>
+          ) : (
+            <Link to="/" className="hover:opacity-85 transition-opacity">
+              <BrandingLogo size="sm" />
+            </Link>
+          )}
           <span className="text-[9px] font-black tracking-[0.25em] text-teal-400 uppercase leading-none mt-1 pl-3">
             CIYA
           </span>
@@ -6595,28 +7598,6 @@ export default function StudentDashboard() {
           {!isGuest && (
             <button 
               type="button"
-              onClick={() => handleViewChange('notifications', null)}
-              className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-xl transition-all border-0 cursor-pointer ${currentView === 'notifications' ? 'bg-teal-600 text-white font-black shadow-sm' : 'text-slate-100 bg-transparent font-extrabold hover:bg-slate-800/60 hover:text-white'}`}
-            >
-              <div className="flex items-center gap-3">
-                <Bell className="w-4 h-4 text-amber-400" />
-                <span>Notification Desk</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {unreadNotificationsCount > 0 && (
-                  <span className="bg-rose-550 text-white text-[9px] font-black px-2 py-0.5 rounded-full shrink-0">
-                    {unreadNotificationsCount}
-                  </span>
-                )}
-                {!isAdmin && appSettings?.lockedSections?.notifications && (
-                  <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                )}
-              </div>
-            </button>
-          )}
-          {!isGuest && (
-            <button 
-              type="button"
               onClick={() => handleViewChange('profile', null)}
               className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-xl transition-all border-0 cursor-pointer ${currentView === 'profile' ? 'bg-teal-600 text-white font-black shadow-sm' : 'text-slate-100 bg-transparent font-extrabold hover:bg-slate-800/60 hover:text-white'}`}
             >
@@ -6627,6 +7608,42 @@ export default function StudentDashboard() {
               {!isAdmin && appSettings?.lockedSections?.profile && (
                 <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               )}
+            </button>
+          )}
+          {!isGuest && (
+            <button 
+              type="button"
+              onClick={() => handleViewChange('membership', null)}
+              className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-xl transition-all border-0 cursor-pointer ${currentView === 'membership' ? 'bg-teal-600 text-white font-black shadow-sm' : 'text-slate-100 bg-transparent font-extrabold hover:bg-slate-800/60 hover:text-white'}`}
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-sm">🏷️</span>
+                <span>CIYA Membership</span>
+              </div>
+            </button>
+          )}
+          {!isGuest && (
+            <button 
+              type="button"
+              onClick={() => handleViewChange('quizscores', null)}
+              className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-xl transition-all border-0 cursor-pointer ${currentView === 'quizscores' ? 'bg-teal-600 text-white font-black shadow-sm' : 'text-slate-100 bg-transparent font-extrabold hover:bg-slate-800/60 hover:text-white'}`}
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-sm">📝</span>
+                <span>Quiz Score Sheet</span>
+              </div>
+            </button>
+          )}
+          {!isGuest && (
+            <button
+              type="button"
+              onClick={() => handleViewChange('notificationsettings', null)}
+              className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-xl transition-all border-0 cursor-pointer ${currentView === 'notificationsettings' ? 'bg-teal-600 text-white font-black shadow-sm' : 'text-slate-100 bg-transparent font-extrabold hover:bg-slate-800/60 hover:text-white'}`}
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-sm">🔔</span>
+                <span>Notifications</span>
+              </div>
             </button>
           )}
           {isAdmin && (
@@ -6715,14 +7732,24 @@ export default function StudentDashboard() {
           </div>
         )}
 
-        <PullToRefresh onRefresh={async () => window.location.reload()} disabled={isBuzzChatActive}>
+        <div
+          className={`relative h-full ${isBuzzChatActive ? '' : 'overflow-y-auto'}`}
+          style={{ overscrollBehaviorY: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}
+        >
+        <div className={`relative z-10 ${isBuzzChatActive ? 'h-full' : ''}`}>
         {/* Responsive Header: Traditional Blue Native Bar matching sidebar branding */}
         <header className={`h-14 md:h-20 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between px-3.5 sm:px-6 shrink-0 sticky top-0 z-40 shadow-md ${isBuzzChatActive ? 'hidden' : 'flex'}`}>
           {/* Mobile view branding (Left) */}
           <div className="flex md:hidden items-center min-w-0 z-10">
-            <Link to="/" className="hover:opacity-85 transition-opacity shrink-0 flex items-center">
-              <BrandingLogo size="xs" />
-            </Link>
+            {CIYA_IS_STANDALONE ? (
+              <div className="shrink-0 flex items-center select-none" aria-hidden="true">
+                <BrandingLogo size="xs" />
+              </div>
+            ) : (
+              <Link to="/" className="hover:opacity-85 transition-opacity shrink-0 flex items-center">
+                <BrandingLogo size="xs" />
+              </Link>
+            )}
           </div>
 
           {/* Centered Title (Mobile & Desktop) */}
@@ -6802,10 +7829,30 @@ export default function StudentDashboard() {
               </div>
             )}
             
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="p-2 md:p-2.5 rounded-full cursor-pointer transition-all border-0 flex items-center justify-center outline-none text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white"
+              title="Refresh app"
+            >
+              <RefreshCw className="w-4 h-4 md:w-4.5 md:h-4.5" />
+            </button>
+
             {!isGuest && (
               <div className="relative z-50">
                 <button 
-                  onClick={() => setIsNotificationsPopupOpen(!isNotificationsPopupOpen)}
+                  onClick={() => {
+                    const next = !isNotificationsPopupOpen;
+                    setIsNotificationsPopupOpen(next);
+                    if (next) {
+                      // Self-heal: re-check receipts for broadcasts that still
+                      // show unread so a cached or failed read can't linger.
+                      const staleBroadcasts = visibleDbNotifications
+                        .filter((n: any) => !n.isRead && (n.userId === 'all' || n.type === 'system_broadcast'))
+                        .map((n: any) => n.id);
+                      recheckBroadcastReceipts(staleBroadcasts);
+                    }
+                  }}
                   className={`p-2 md:p-2.5 rounded-full cursor-pointer transition-all relative border-0 flex items-center justify-center outline-none ${
                     isNotificationsPopupOpen || currentView === 'notifications' 
                       ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-400' 
@@ -6821,20 +7868,25 @@ export default function StudentDashboard() {
                   )}
                 </button>
 
+
                 {isNotificationsPopupOpen && (
                   <>
-                    {/* Fixed full-screen transparent click catcher */}
-                    <div 
-                      className="fixed inset-0 z-[100] bg-transparent cursor-default" 
+                    {/* Soft scrim behind the splash */}
+                    <div
+                      className="fixed inset-0 z-[100] bg-slate-900/40 cursor-default"
                       onClick={() => setIsNotificationsPopupOpen(false)}
                     />
-                    
-                    {/* Pop-up dropdown */}
-                    <div className="absolute right-[-40px] xs:right-[-20px] sm:right-0 mt-2.5 w-[280px] xs:w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-100 py-3.5 z-[101] text-left font-sans">
-                      <div className="px-4 pb-2.5 border-b border-slate-100 flex items-center justify-between">
+
+                    {/* Bottom notification splash: the last five alerts, with a
+                        mark-as-read button on each and See more for the full desk */}
+                    <div className="fo-splash-sheet fixed inset-x-0 bottom-0 z-[101] w-full bg-white rounded-t-3xl shadow-2xl border-t border-slate-200 text-left font-sans">
+                      <div className="flex justify-center pt-2.5">
+                        <span className="block h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true"></span>
+                      </div>
+                      <div className="px-4 pt-2 pb-2.5 border-b border-slate-100 flex items-center justify-between">
                         <span className="font-extrabold text-slate-800 text-sm">Notifications</span>
                         {unreadNotificationsCount > 0 && (
-                          <button 
+                          <button
                             type="button"
                             onClick={handleMarkAllAsRead}
                             className="text-[10px] font-black text-teal-600 hover:text-teal-700 bg-transparent border-0 cursor-pointer p-0"
@@ -6843,23 +7895,24 @@ export default function StudentDashboard() {
                           </button>
                         )}
                       </div>
-                      
-                      <div className="max-h-64 overflow-y-auto divide-y divide-slate-100/60">
-                        {dbNotifications.length === 0 ? (
-                          <div className="px-4 py-8 text-center text-slate-400 text-xs font-semibold">
-                            No notifications yet
+
+                      <div className="max-h-[45vh] overflow-y-auto divide-y divide-slate-100/60">
+                        {visibleDbNotifications.length === 0 ? (
+                          <div className="px-4 py-10 text-center text-slate-400 text-xs font-semibold space-y-2">
+                            {notifPrefs.inApp ? (
+                              <p>No notifications yet</p>
+                            ) : (
+                              <p>In-app notifications are turned off.<br />Switch them on in the Notifications tab in the menu.</p>
+                            )}
                           </div>
                         ) : (
-                          dbNotifications.slice(0, 5).map((notif) => (
-                            <div 
+                          visibleDbNotifications.slice(0, 5).map((notif) => (
+                            <div
                               key={notif.id}
-                              onClick={() => {
-                                handleMarkAsRead(notif.id);
-                              }}
-                              className={`p-3.5 transition-colors cursor-pointer relative hover:bg-slate-50 flex gap-2.5 ${!notif.isRead ? 'bg-amber-50/20' : ''}`}
+                              className={`p-3.5 relative flex gap-2.5 ${!notifIsRead(notif) ? 'bg-amber-50/20' : ''}`}
                             >
-                              <div className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${!notif.isRead ? 'bg-amber-500' : 'bg-transparent'}`} />
-                              <div className="space-y-1 flex-1">
+                              <div className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${!notifIsRead(notif) ? 'bg-amber-500' : 'bg-transparent'}`} />
+                              <div className="space-y-1 flex-1 min-w-0">
                                 <p className="text-xs text-slate-800 font-bold leading-relaxed">{notif.title}</p>
                                 <p className="text-[11px] text-slate-500 font-medium leading-relaxed">{notif.message}</p>
                                 {notif.createdAt && (
@@ -6868,21 +7921,25 @@ export default function StudentDashboard() {
                                   </p>
                                 )}
                               </div>
+                              <button
+                                type="button"
+                                onClick={() => !notifIsRead(notif) && handleMarkAsRead(notif.id)}
+                                className={`shrink-0 self-start text-[9px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-full border-0 cursor-pointer transition-colors ${notifIsRead(notif) ? 'bg-slate-100 text-slate-400' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
+                              >
+                                {notifIsRead(notif) ? 'Read \u2713' : 'Mark as read'}
+                              </button>
                             </div>
                           ))
                         )}
                       </div>
 
-                      <div className="px-4 pt-2.5 border-t border-slate-100">
+                      <div className="px-4 py-2.5 border-t border-slate-100">
                         <button
                           type="button"
-                          onClick={() => {
-                            handleViewChange('notifications');
-                            setIsNotificationsPopupOpen(false);
-                          }}
-                          className="w-full text-center py-2 bg-slate-50 hover:bg-slate-100 rounded-xl text-teal-600 hover:text-teal-700 text-xs font-black transition-colors border-0 cursor-pointer"
+                          onClick={openNotificationsDesk}
+                          className="w-full text-center py-2.5 bg-slate-50 hover:bg-slate-100 rounded-xl text-teal-600 hover:text-teal-700 text-xs font-black transition-colors border-0 cursor-pointer"
                         >
-                          See More
+                          See more
                         </button>
                       </div>
                     </div>
@@ -6971,10 +8028,124 @@ export default function StudentDashboard() {
               setUserProfile={setUserProfile}
               currentUser={currentUser}
               appSettings={appSettings}
+              onNavigateToKycb={() => setCurrentView('kycb')}
             />
-          ) : currentView === 'profile' ? (
-            (!isAdmin && appSettings?.lockedSections?.profile) ? (
+          ) : currentView === 'notificationsettings' ? (
+            (() => {
+              const pushPerm = getPushPermissionState();
+              const rows: { key: 'email' | 'inApp' | 'push'; icon: string; name: string; desc: string }[] = [
+                { key: 'email', icon: '📧', name: 'Email notifications', desc: 'Course confirmations, receipts and announcements sent to your email address.' },
+                { key: 'inApp', icon: '💬', name: 'In-app notifications', desc: 'Alerts inside the app: the bell, the splash screen and your notification desk.' },
+                { key: 'push', icon: '🔔', name: 'Push notifications', desc: 'Get alerts even when the app is closed. Switching this on asks your device for permission.' },
+              ];
+              return (
+                <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800 max-w-2xl mx-auto my-6 font-sans">
+                  <div className="text-left mb-6">
+                    <button
+                      type="button"
+                      onClick={handleSectionBack}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer active:scale-[0.98] transition-transform shadow-md"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      Back
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3 mb-2 border-b border-slate-100 pb-4">
+                    <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600 shrink-0">
+                      <Bell className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Notification Settings</h3>
+                      <p className="text-xs text-slate-500 font-medium">Choose how CIYA reaches you. A channel only delivers while its switch is on.</p>
+                    </div>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {rows.map((row) => {
+                      const on = notifPrefs[row.key];
+                      return (
+                        <div key={row.key} className="py-4 flex items-center justify-between gap-4">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <span className="text-lg leading-none mt-0.5" aria-hidden="true">{row.icon}</span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-black text-slate-900">{row.name}</p>
+                              <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">{row.desc}</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={on}
+                            disabled={notifPrefsBusy === row.key}
+                            onClick={() => handleToggleNotifPref(row.key)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors border-0 cursor-pointer ${on ? 'bg-teal-600' : 'bg-slate-300'} ${notifPrefsBusy === row.key ? 'opacity-60' : ''}`}
+                          >
+                            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {notifPrefs.push && (
+                    <div className="mt-4 rounded-2xl border p-3.5 text-xs font-semibold leading-relaxed">
+                      {pushPerm === 'granted' ? (
+                        getPushRegistrationError() ? (
+                          <div className="border-rose-200 bg-rose-50 text-rose-800">
+                            Push could not finish registering on this device: {getPushRegistrationError()}
+                          </div>
+                        ) : (
+                          <div className="border-emerald-200 bg-emerald-50 text-emerald-800">
+                            Push is enabled on this device. You will receive alerts even when the app is closed.
+                          </div>
+                        )
+                      ) : pushPerm === 'denied' ? (
+                        <div className="border-rose-200 bg-rose-50 text-rose-800">
+                          Your browser has notifications blocked for this site. Allow notifications in the browser's site settings, then switch push off and on again.
+                        </div>
+                      ) : (
+                        <div className="border-amber-200 bg-amber-50 text-amber-900">
+                          Tap Enable on the banner (or switch push off and back on) to allow notifications on this device.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isAdmin && (
+                    <div className="mt-4 rounded-2xl border border-teal-100 bg-teal-50/60 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-black text-slate-900">Test push on this device</p>
+                          <p className="text-xs text-slate-500 font-medium mt-0.5 leading-relaxed">Asks this browser to enable notifications, registers the device and sends one real test alert to it.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAdminTestPush}
+                          disabled={pushTestBusy}
+                          className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-extrabold border-0 cursor-pointer transition-colors text-white bg-teal-600 hover:bg-teal-700 active:scale-[0.98] ${pushTestBusy ? 'opacity-60' : ''}`}
+                        >
+                          {pushTestBusy ? 'Sending…' : 'Send test push'}
+                        </button>
+                      </div>
+                      {pushTestMsg && (
+                        <p className="text-xs font-semibold text-slate-700 mt-2.5">{pushTestMsg}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : (currentView === 'profile' || currentView === 'membership' || currentView === 'quizscores') ? (
+            (currentView === 'profile' && !isAdmin && appSettings?.lockedSections?.profile) ? (
               <div className="bg-white border text-sm border-slate-200 rounded-3xl p-8 md:p-12 text-center max-w-2xl mx-auto shadow-sm my-6 font-sans">
+                <div className="text-left mb-4">
+                  <button
+                    type="button"
+                    onClick={handleSectionBack}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer active:scale-[0.98] transition-transform shadow-md"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back
+                  </button>
+                </div>
                 <div className="w-16 h-16 bg-rose-50 border border-rose-100 rounded-full flex items-center justify-center mx-auto mb-6">
                   <Lock className="w-8 h-8 text-rose-500" />
                 </div>
@@ -6988,12 +8159,20 @@ export default function StudentDashboard() {
               </div>
             ) : (
               <div className="max-w-4xl mx-auto space-y-6 text-left font-sans my-4">
-                
+                <button
+                  type="button"
+                  onClick={handleSectionBack}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer active:scale-[0.98] transition-transform shadow-md"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back
+                </button>
+
                 {/* CARD 1: PERSONAL PROFILE INFORMATION */}
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800">
+<div className={`bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800 ${currentView === 'profile' ? '' : 'hidden'}`}>
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6 border-b border-slate-100 pb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                      <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
                         <UserIcon className="w-5 h-5" />
                       </div>
                       <div>
@@ -7001,22 +8180,13 @@ export default function StudentDashboard() {
                         <p className="text-xs text-slate-500 font-medium">Manage your contact details, location, and primary learning goal.</p>
                       </div>
                     </div>
-                    {!editingProfile && (
-                      <button 
-                        type="button"
-                        onClick={() => setEditingProfile(true)}
-                        className="flex items-center gap-1.5 text-xs text-indigo-700 hover:text-indigo-800 font-extrabold bg-indigo-50 hover:bg-indigo-100 px-4 py-2 border border-indigo-200/80 rounded-xl cursor-pointer transition-all shrink-0 self-start sm:self-auto"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" /> Edit Profile
-                      </button>
-                    )}
                   </div>
                   
                   {editingProfile ? (
                     <form onSubmit={handleProfileSave} className="space-y-4 text-left">
                       {/* Photo Upload Area */}
-                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
-                        <div className="w-20 h-20 rounded-full bg-slate-100 border-2 border-indigo-500 overflow-hidden shrink-0 flex items-center justify-center font-black text-2xl text-slate-700 shadow-sm">
+                      <div className="p-4 bg-teal-50/60 border border-teal-200/70 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
+                        <div className="w-20 h-20 rounded-full bg-slate-100 border-2 border-teal-500 overflow-hidden shrink-0 flex items-center justify-center font-black text-2xl text-slate-700 shadow-sm">
                           {userProfile.photoURL ? (
                             <img src={userProfile.photoURL} alt="Profile preview" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                           ) : (
@@ -7035,7 +8205,7 @@ export default function StudentDashboard() {
                           />
                           <label
                             htmlFor="student-profile-photo-upload-input"
-                            className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-black uppercase rounded-lg border border-indigo-200 cursor-pointer text-center inline-block"
+                            className="px-4 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-black uppercase rounded-lg border border-teal-200 cursor-pointer text-center inline-block"
                           >
                             {uploadingProfilePhoto ? 'Uploading image...' : 'Choose Profile Photo'}
                           </label>
@@ -7045,21 +8215,30 @@ export default function StudentDashboard() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-sans">
                         <div>
-                          <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Full Name</label>
-                          <input type="text" value={userProfile.fullName || ''} onChange={e => setUserProfile({...userProfile, fullName: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-sans" required />
+                          <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">First Name</label>
+                          <input type="text" value={userProfile.firstName || ''} onChange={e => setUserProfile({...userProfile, firstName: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold focus:border-teal-600 focus:ring-1 focus:ring-teal-600 transition-all font-sans" required />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Last Name</label>
+                          <input type="text" value={userProfile.lastName || ''} onChange={e => setUserProfile({...userProfile, lastName: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold focus:border-teal-600 focus:ring-1 focus:ring-teal-600 transition-all font-sans" required />
                         </div>
                         <div>
                           <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">WhatsApp Number</label>
-                          <input type="tel" value={userProfile.whatsapp || ''} onChange={e => setUserProfile({...userProfile, whatsapp: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold font-mono focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all" required />
+                          <input type="tel" value={userProfile.whatsapp || ''} onChange={e => setUserProfile({...userProfile, whatsapp: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold font-mono focus:border-teal-600 focus:ring-1 focus:ring-teal-600 transition-all" required />
                         </div>
                       </div>
                       <div className="text-xs">
                         <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">State</label>
-                        <input type="text" value={userProfile.state || ''} onChange={e => setUserProfile({...userProfile, state: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all" required />
+                        <CustomDropdown
+                          value={userProfile.state || ''}
+                          onChange={(val: string) => setUserProfile({...userProfile, state: val})}
+                          options={[{ label: 'Select State *', value: '' }, ...NIGERIAN_STATES.map(s => ({ label: s, value: s }))]}
+                          className="w-full"
+                        />
                       </div>
                       <div className="text-xs">
                         <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Your Primary Goal</label>
-                        <textarea value={userProfile.goal || ''} onChange={e => setUserProfile({...userProfile, goal: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-medium leading-relaxed min-h-[100px] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all" required />
+                        <textarea value={userProfile.goal || ''} onChange={e => setUserProfile({...userProfile, goal: e.target.value})} className="w-full bg-white text-slate-950 border border-slate-300 shadow-sm rounded-lg p-3 outline-none text-xs font-medium leading-relaxed min-h-[100px] focus:border-teal-600 focus:ring-1 focus:ring-teal-600 transition-all" required />
                       </div>
                       <div className="flex gap-3 pt-2 text-xs">
                         <button type="submit" disabled={profileSaving} className="flex-1 bg-teal-600 text-white font-extrabold py-3 border-0 rounded-xl hover:bg-teal-700 cursor-pointer flex items-center justify-center gap-1.5 shadow-md">
@@ -7073,26 +8252,47 @@ export default function StudentDashboard() {
                   ) : (
                     <div className="space-y-6 text-xs md:text-sm text-left font-sans">
                       {/* Photo & Basic details header */}
-                      <div className="flex flex-col sm:flex-row items-center gap-5 p-4 bg-slate-50 border border-slate-200/80 rounded-2xl">
-                        <div className="w-20 h-20 rounded-full border-2 border-indigo-500 bg-slate-150 shrink-0 overflow-hidden flex items-center justify-center text-slate-700 text-2xl font-black shadow-sm relative group cursor-pointer" title="Click badge template to upload custom photo">
+                      <div className="flex flex-col sm:flex-row items-center gap-5 p-5 bg-gradient-to-br from-[#052e23] to-[#0f766e] border border-emerald-900/40 rounded-2xl relative overflow-hidden">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleProfilePhotoChange}
+                          disabled={uploadingProfilePhoto}
+                          id="student-hero-photo-upload-input"
+                          className="hidden"
+                        />
+                        <div
+                          onClick={() => {
+                            const input = document.getElementById('student-hero-photo-upload-input');
+                            if (input) input.click();
+                          }}
+                          className="w-20 h-20 rounded-full border-2 border-emerald-300/70 bg-white/10 shrink-0 overflow-hidden flex items-center justify-center text-white text-2xl font-black shadow-sm relative group cursor-pointer"
+                          title="Click to upload your profile photo"
+                        >
                           {userProfile.photoURL ? (
                             <img src={userProfile.photoURL} alt="Profile photo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                           ) : (
                             <span>{userProfile.fullName ? userProfile.fullName[0].toUpperCase() : 'U'}</span>
                           )}
+                          <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-teal-500 border-2 border-[#052e23] flex items-center justify-center shadow-md pointer-events-none">
+                            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                          </span>
                         </div>
                         <div className="space-y-1 text-center sm:text-left">
                           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                            <h4 className="text-lg font-black text-slate-900 uppercase leading-none">{userProfile.fullName || 'Anonymous Student'}</h4>
+                            <h4 className="text-lg font-black text-white uppercase leading-none">{userProfile.fullName || 'Anonymous Student'}</h4>
                             {isBadgeActive(userProfile) ? (
-                              <span className="inline-block bg-indigo-600 text-white text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">CIYA Student Pro</span>
+                              <span className="inline-block bg-emerald-400/20 text-emerald-200 text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">CIYA Student Pro</span>
                             ) : (
-                              <span className="inline-block bg-slate-100 text-slate-700 border border-slate-300 text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">
+                              <span className="inline-block bg-white/10 text-white/90 border border-white/30 text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">
                                 Basic Student
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 font-mono font-bold">{userProfile.email || currentUser?.email}</p>
+                          <p className="text-xs text-emerald-100/90 font-mono font-bold">{userProfile.email || currentUser?.email}</p>
                         </div>
                       </div>
 
@@ -7115,17 +8315,42 @@ export default function StudentDashboard() {
                         </div>
                         <div className="sm:col-span-2">
                           <p className="text-slate-400 font-bold text-[10px] uppercase mb-0.5">My Primary Learning Goal</p>
-                          <p className="text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 italic mt-1 font-medium">{userProfile.goal || 'Not provided'}</p>
+                          <p className="text-slate-700 leading-relaxed bg-teal-50/60 p-3.5 rounded-xl border border-teal-200/70 italic mt-1 font-medium">{userProfile.goal || 'Not provided'}</p>
                         </div>
+                      </div>
+
+                      {/* Edit Profile Button */}
+                      <div>
+                        <button
+                          type="button"
+                          onClick={openProfileEditor}
+                          className="inline-flex items-center gap-1.5 text-xs text-teal-700 hover:text-teal-800 font-extrabold bg-teal-50 hover:bg-teal-100 px-4 py-2 border border-teal-200/80 rounded-xl cursor-pointer transition-all"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Profile
+                        </button>
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* CARD 2: CIYA PRO MEMBERSHIP & OFFICIAL BADGE */}
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800">
+                {/* CARD 1b: SUBMITTED APPLICATIONS */}
+                <div className={`bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800 ${currentView === 'profile' ? '' : 'hidden'}`}>
                   <div className="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600 shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Submitted Applications</h3>
+                      <p className="text-xs text-slate-500 font-medium">The application details you submitted during registration.</p>
+                    </div>
+                  </div>
+                  <SubmissionDetailsCard profile={userProfile} />
+                </div>
+
+                {/* CARD 2: CIYA PRO MEMBERSHIP & OFFICIAL BADGE */}
+<div className={`bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800 ${currentView === 'membership' ? '' : 'hidden'}`}>
+                  <div className="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
                       <Award className="w-5 h-5" />
                     </div>
                     <div>
@@ -7219,7 +8444,7 @@ export default function StudentDashboard() {
                       <button
                         type="button"
                         onClick={() => setShowDashboardBadgePaymentModal(true)}
-                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase rounded-xl cursor-pointer transition-all"
+                        className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-black uppercase rounded-xl cursor-pointer transition-all"
                       >
                         🏷️ Purchase Badge Membership
                       </button>
@@ -7228,22 +8453,18 @@ export default function StudentDashboard() {
                 </div>
 
                 {/* CARD 4: COURSE QUIZ SCORESHEETS & ASSIGNMENT SUBMISSIONS */}
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800">
+<div className={`bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm text-slate-800 ${currentView === 'quizscores' ? '' : 'hidden'}`}>
                   <div className="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">
-                    <div className="w-10 h-10 rounded-2xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600 shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
                       <FileText className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Course Quiz Scoresheets & Submissions</h3>
+                      <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Course Quiz Score Sheet</h3>
                       <p className="text-xs text-slate-500 font-medium">Your verified first-attempt quiz scores and assignment submission records.</p>
                     </div>
                   </div>
 
                   {/* Student Submission details card */}
-                  <div className="mb-6">
-                    <SubmissionDetailsCard profile={userProfile} />
-                  </div>
-
                   {/* Quizzes and Checks Score Sheet */}
                   {registeredCoursesList.some(c => userProfile.progress?.[c.id || '']?.quizScores) ? (
                     <div className="space-y-4">
@@ -7392,10 +8613,20 @@ export default function StudentDashboard() {
               </div>
             ) : (
               <div className="bg-white border text-sm border-slate-200 rounded-3xl p-6 md:p-8 max-w-2xl mx-auto shadow-sm space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between border-b pb-4 mb-2">
-                <div className="space-y-0.5 text-left">
+              <div className="flex items-center justify-between gap-3 border-b pb-4 mb-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleNotificationsBack}
+                    className="w-9 h-9 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center border-0 cursor-pointer transition-colors"
+                    title="Back"
+                  >
+                    <ArrowLeft className="w-4 h-4 text-slate-700" />
+                  </button>
+                  <div className="space-y-0.5 text-left min-w-0">
                   <span className="text-[10px] uppercase tracking-wider text-teal-600 font-black block">Notification Desk</span>
                   <h3 className="text-base md:text-lg font-black text-slate-800">🔔 My Inbox & Announcements</h3>
+                  </div>
                 </div>
                 {unreadNotificationsCount > 0 && (
                   <button 
@@ -7407,31 +8638,48 @@ export default function StudentDashboard() {
                 )}
               </div>
 
-              {dbNotifications.length === 0 ? (
+              {visibleDbNotifications.length === 0 ? (
                 <div className="text-center py-16 text-slate-400 uppercase font-black text-xs space-y-3">
                   <div className="text-3xl animate-pulse">🔔</div>
-                  <p className="tracking-widest">Your Inbox is silent.</p>
+                  <p className="tracking-widest">{notifPrefs.inApp ? 'Your Inbox is silent.' : 'In-app notifications are turned off.'}</p>
+                  {!notifPrefs.inApp && (
+                    <button
+                      type="button"
+                      onClick={() => handleViewChange('notificationsettings')}
+                      className="text-teal-600 hover:text-teal-700 font-black bg-transparent border-0 cursor-pointer"
+                    >
+                      Turn them on in the Notifications tab
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {dbNotifications.map((notif) => (
+                  {visibleDbNotifications.map((notif) => (
                     <div 
                       key={notif.id} 
-                      onClick={() => !notif.isRead && handleMarkAsRead(notif.id)}
-                      className={`p-4 border rounded-2xl text-left transition-colors relative overflow-hidden cursor-pointer ${
-                        notif.isRead 
+                      className={`p-4 border rounded-2xl text-left transition-colors relative overflow-hidden ${
+                        notifIsRead(notif) 
                           ? 'bg-slate-50/40 border-slate-200' 
                           : 'bg-indigo-50/10 border-indigo-200 ring-2 ring-indigo-550/40'
                       }`}
                     >
-                      {!notif.isRead && (
+                      {!notifIsRead(notif) && (
                         <span className="absolute top-0 left-0 w-1.5 h-full bg-indigo-600" />
                       )}
-                      <div className="flex items-center justify-between gap-3 font-sans">
+                      <div className="flex items-start justify-between gap-3 font-sans">
                         <strong className="text-slate-900 font-extrabold text-xs md:text-sm">{notif.title}</strong>
-                        <span className="text-[9px] text-slate-400 font-mono font-bold">
-                          {notif.createdAt?.toDate ? notif.createdAt.toDate().toLocaleDateString() : 'Just Now'}
-                        </span>
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          <span className="text-[9px] text-slate-400 font-mono font-bold">
+                            {notif.createdAt?.toDate ? notif.createdAt.toDate().toLocaleDateString() : 'Just Now'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => !notifIsRead(notif) && handleMarkAsRead(notif.id)}
+                            className={`text-[9px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full border-0 cursor-pointer transition-colors ${notifIsRead(notif) ? 'bg-slate-100 text-slate-400' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
+                          >
+                            {notifIsRead(notif) ? 'Read \u2713' : 'Mark as read'}
+                          </button>
+                        </div>
                       </div>
                       <p className="text-xs text-slate-700 font-semibold leading-relaxed mt-2 whitespace-pre-wrap bg-white/70 p-3 rounded-xl border border-slate-100">{notif.message}</p>
                     </div>
@@ -7598,7 +8846,7 @@ export default function StudentDashboard() {
                         <>
                           {/* Display Assignment Prompt/Question here if available */}
                           {daysList[submitDayIndex]?.assignment?.prompt && (
-                            <div className="bg-teal-50/50 border border-teal-100 rounded-2xl p-4 space-y-2 text-xs text-slate-850">
+                            <div className="bg-teal-50/50 border border-teal-100 rounded-2xl p-4 space-y-2 text-xs text-slate-700">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-sm">📋</span>
                                 <span className="font-black text-teal-900 uppercase tracking-wider">Day {submitDayIndex + 1} Assignment Question:</span>
@@ -7616,7 +8864,7 @@ export default function StudentDashboard() {
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-205'
                                 : matchedSubForSelectedDay.status === 'Disapproved'
                                   ? 'bg-rose-50 text-rose-800 border-rose-205'
-                                  : 'bg-amber-50 text-amber-850 border-amber-205'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
                             }`}>
                               <div className="flex items-center justify-between font-black uppercase tracking-wider text-[10px] mb-1.5">
                                 <span>Status for Day {submitDayIndex + 1} Assignment:</span>
@@ -7724,7 +8972,7 @@ export default function StudentDashboard() {
                                     const files = (Array.from(e.dataTransfer.files) as File[]).filter(f => f.type.startsWith('image/'));
                                     const slots = 3 - uploadedImages.length;
                                     if (slots <= 0) {
-                                      alert("Maximum limit of 3 uploaded screenshot images reached!");
+                                      showCiyaToast("Maximum limit of 3 uploaded screenshot images reached!");
                                       return;
                                     }
                                     files.slice(0, slots).forEach(async (file) => {
@@ -7763,7 +9011,7 @@ export default function StudentDashboard() {
                                         const files = Array.from(e.target.files) as File[];
                                         const slots = 3 - uploadedImages.length;
                                         if (slots <= 0) {
-                                          alert("Maximum limit of 3 uploaded screenshot images reached!");
+                                          showCiyaToast("Maximum limit of 3 uploaded screenshot images reached!");
                                           return;
                                         }
                                         files.slice(0, slots).forEach(async (file) => {
@@ -7891,6 +9139,10 @@ export default function StudentDashboard() {
                   allMySubmissions={allMySubmissions}
                   appSettings={appSettings}
                   onRequestUnlockAdvanced={(c) => setAdvancedPaymentCourse(c)}
+                  onRequestCodeGate={(c) => setUnlockGate({ courseId: c.id, codeType: courseCodeGates[c.id] || 'ciya', busy: false, error: null })}
+                  lessonStats={courseStats[selectedCourse.id] || null}
+                  hydrating={!isAdmin && !isCourseHydrated(selectedCourse.id) && !gateCheckedIds.has(selectedCourse.id)}
+                  codeGateRequired={!isAdmin && !unlockedCourseIds.includes(selectedCourse.id) && (!!courseCodeGates[selectedCourse.id] || (!isCourseHydrated(selectedCourse.id) && !gateCheckedIds.has(selectedCourse.id)))}
                 />
               ) : (
                 <div className="space-y-8">
@@ -7948,7 +9200,7 @@ export default function StudentDashboard() {
                             Congratulations on your selection, {userProfile?.fullName || 'Scholar'}!
                           </h1>
                           <p className="text-xs text-teal-50 opacity-90 leading-relaxed max-w-2xl font-medium">
-                            You have unrestricted, free premium access to all active CIYA Academy daily courses below. Embark on systematic lessons, evaluate code, clear checkpoints, and hand in assignments directly to certified coaches!
+                            You have unrestricted, free premium access to all active CIY Academy daily courses below. Embark on systematic lessons, evaluate code, clear checkpoints, and hand in assignments directly to certified coaches!
                           </p>
                         </div>
                       </div>
@@ -7962,63 +9214,29 @@ export default function StudentDashboard() {
                     >
                       <div className="absolute top-0 right-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16 animate-pulse" />
                       
-                      <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-                        <div className="space-y-3">
-                          <span className="inline-block bg-teal-500/20 border border-teal-400/35 text-teal-300 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                            {timeOfDayGreeting.emoji} INTEL PORTAL ACTIVE
-                          </span>
+                      <div className="relative z-10 flex items-center justify-between gap-4 md:gap-6">
+                        <div className="space-y-2 min-w-0 text-left">
                           <h1 className="text-xl md:text-2xl font-black tracking-tight leading-tight">
                             {timeOfDayGreeting.text}, <span className="text-amber-400">{userProfile?.fullName || 'Scholar'}</span>!
                           </h1>
                           <p className="text-xs text-slate-300 leading-relaxed font-medium max-w-sm">
-                            {timeOfDayGreeting.desc} Your intranet terminal has synced with Nigeria's local standard time.
+                            {timeOfDayGreeting.desc}
                           </p>
+                          <button
+                            type="button"
+                            onClick={() => setIsStudyStatsOpen(true)}
+                            className="mt-1 inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
+                          >
+                            <span>📊</span> Study Performance
+                            <span className="text-teal-300">View chart →</span>
+                          </button>
                         </div>
 
-                        <div className="bg-white/5 border border-white/10 rounded-2.5xl p-5 shadow-inner">
-                          <h4 className="text-xs font-black tracking-widest uppercase text-teal-300 mb-3 flex items-center gap-2 select-none">
-                            <span>📈</span> Learning Progress Tracker
-                          </h4>
-                          {registeredCoursesList.length === 0 ? (
-                            <div className="text-[11px] text-slate-400 font-bold bg-white/5 border border-white/5 rounded-2xl p-4 text-center">
-                              No active courses registered yet. Explore the tracks below to enroll!
-                            </div>
-                          ) : (
-                            <div className="space-y-3 max-h-[140px] overflow-y-auto pr-1">
-                              {registeredCoursesList.map(r => {
-                                const progressStore = userProfile?.progress?.[r.id || ''] || { watched: [], checkPassed: [], submissions: {}, quizScores: {} };
-                                const completedKeys: string[] = progressStore.watched || [];
-                                const totalVideos = r.days?.reduce((sum: number, d: any) => sum + (d.videos?.length || 0), 0) || 0;
-                                const progressRatio = totalVideos > 0 ? Math.round((completedKeys.length / totalVideos) * 100) : 0;
-                                return (
-                                  <div key={r.id} className="bg-white/5 hover:bg-white/10 border border-white/5 rounded-2xl p-3 flex flex-col gap-1.5 transition-colors">
-                                    <div className="flex justify-between items-center gap-2">
-                                      <span className="font-extrabold text-[11px] text-white truncate max-w-[170px]">{r.title}</span>
-                                      <span className="font-black text-[9px] text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full shrink-0">
-                                        {progressRatio}% COMPLETE
-                                      </span>
-                                    </div>
-                                    <div className="w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
-                                      <div className="bg-gradient-to-r from-teal-400 to-amber-300 h-full rounded-full transition-all duration-500" style={{ width: `${progressRatio}%` }} />
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
                       </div>
                     </motion.div>
                   )}
 
                   <div className="space-y-4 text-left">
-                    {/* Category Banner Carousel for AI Website, AI Video, and AI Image & Graphics */}
-                    <CategoryBannerCarousel 
-                      activeSkillFilter={activeSkillFilter}
-                      setActiveSkillFilter={setActiveSkillFilter}
-                      courseLevelFilter={courseLevelFilter}
-                      setCourseLevelFilter={setCourseLevelFilter}
-                    />
 
                     {(loading && filteredCourses.length === 0) ? (
                       <div className="flex items-center justify-center py-20 bg-white rounded-3xl border">
@@ -8050,19 +9268,19 @@ export default function StudentDashboard() {
                             const allowedCohorts: string[] = Array.isArray(leaderboardConfig?.allowedCohorts) ? leaderboardConfig.allowedCohorts : ['Cohort 4'];
                             const isLeaderboardAllowed = !isCohort1Or2 && allowedCohorts.includes(studentCohort) && !isGuest;
 
+                            if (coursesViewTab === 'courses' && !isLeaderboardAllowed) return null;
+
                             return (
                               <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 shrink-0 self-start sm:self-auto">
-                                <button
-                                  type="button"
-                                  onClick={() => setCoursesViewTab('courses')}
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                                    coursesViewTab === 'courses'
-                                      ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                                      : 'text-slate-500 hover:text-slate-900'
-                                  }`}
-                                >
-                                  🧭 All Courses ({filteredCourses.length})
-                                </button>
+                                {coursesViewTab === 'leaderboard' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCoursesViewTab('courses')}
+                                    className="px-3 py-1.5 rounded-xl text-xs font-black uppercase transition-all cursor-pointer bg-white text-slate-900 shadow-xs border border-slate-200/80"
+                                  >
+                                    ← All Courses
+                                  </button>
+                                )}
 
                                 {isLeaderboardAllowed && (
                                   <button
@@ -8082,42 +9300,152 @@ export default function StudentDashboard() {
                           })()}
                         </div>
 
-                        {/* View 1: 2-Column Responsive Course Cards Grid */}
+                        {/* View 1: Tier sections (Beginners / Advanced / Masterclass) */}
                         {coursesViewTab === 'courses' && (
-                          <div className="space-y-6">
-                            {filteredCourses.length === 0 ? (
+                          <div className="space-y-8">
+                            {(() => {
+                              const tierSource = allPlatformCourses.filter((c) => activeSkillFilter === 'all' || c.skill === activeSkillFilter);
+                              const tierOf = (c: any) => {
+                                const t = String(c.tier || c.level || c.courseType || '').toLowerCase();
+                                if (/master/.test(t)) return 'masterclass';
+                                if (/adv/.test(t)) return 'advanced';
+                                return 'beginner';
+                              };
+                              const isAdvCourse = (c: any) => tierOf(c) !== 'beginner';
+                              const beginnerCourses = tierSource.filter((c) => tierOf(c) === 'beginner');
+                              const advancedCourses = tierSource.filter((c) => tierOf(c) === 'advanced');
+                              const masterclassCourses = tierSource.filter((c) => tierOf(c) === 'masterclass');
+                              if (tierSource.length === 0) return (
                               <div className="text-center py-12 bg-slate-50 border border-slate-200/60 rounded-3xl text-xs font-bold text-slate-500">
                                 No courses available in this track.
                               </div>
-                            ) : (
-                              <div className="grid grid-cols-2 gap-3 sm:gap-4 md:gap-6">
-                                {filteredCourses.map(course => {
-                                  const isEnrolled = isAdmin || (!isCourseAccessRevoked(userProfile, course) && (!!(userProfile?.progress && userProfile.progress[course.id] && userProfile.progress[course.id].accessStatus !== 'revoked') || isProfileRegisteredForCourse(userProfile, course)));
-                                  return (
-                                    <TwoColumnCourseCard
-                                      key={course.id}
-                                      course={course}
-                                      userProfile={userProfile}
-                                      isEnrolled={isEnrolled}
-                                      onSelect={() => {
-                                        if (isGuest) {
-                                          alert("Please Sign In with Google to unlock full access to mini-videos, daily study materials, quizzes, live assignments and certificate tracking!");
-                                          handleLogin();
-                                          return;
-                                        }
-                                        setSplashPreviewCourse(course);
-                                        setIsCourseCardSplashOpen(true);
-                                      }}
-                                    />
-                                  );
-                                })}
-                              </div>
-                            )}
+                              );
 
-                            {/* CAROUSEL ANNOUNCEMENTS BANNER CARD */}
-                            <div className="pt-2">
-                              <AnnouncementCarouselCard onNavigateTab={(tab) => { if (tab === 'courses' || tab === 'leaderboard') setCoursesViewTab(tab); }} />
-                            </div>
+                              const renderCourseGrid = (list: any[]) => (
+                                <div className="grid grid-cols-1 gap-4 md:gap-5">
+                                  {list.map(course => {
+                                    const isEnrolled = isAdmin || (!isCourseAccessRevoked(userProfile, course) && (!!(userProfile?.progress && userProfile.progress[course.id] && userProfile.progress[course.id].accessStatus !== 'revoked') || isProfileRegisteredForCourse(userProfile, course)));
+                                    return (
+                                      <TwoColumnCourseCard
+                                        key={course.id}
+                                        course={course}
+                                        userProfile={userProfile}
+                                        isEnrolled={isEnrolled}
+                                        lessonStats={courseStats[course.id] || null}
+                                        onSelect={() => {
+                                          if (isGuest) {
+                                            showCiyaToast("Please Sign In with Google to unlock full access to mini-videos, daily study materials, quizzes, live assignments and certificate tracking!");
+                                            handleLogin();
+                                            return;
+                                          }
+                                          setSplashPreviewCourse(course);
+                                          setIsCourseCardSplashOpen(true);
+                                        }}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              );
+
+                              return (
+                                <>
+                                  {/* NEW COURSE ALERT */}
+                                  {(() => {
+                                    const toMs = (v: any): number => {
+                                      if (!v) return 0;
+                                      if (typeof v === 'number') return v;
+                                      if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+                                      if (typeof v.toDate === 'function') return v.toDate().getTime();
+                                      if (typeof v.seconds === 'number') return v.seconds * 1000;
+                                      try { const t = new Date(v).getTime(); return isNaN(t) ? 0 : t; } catch { return 0; }
+                                    };
+                                    const datedCourses = allPlatformCourses.filter((c) => toMs(c.createdAt) > 0);
+                                    const newestCourse = datedCourses.length > 0
+                                      ? datedCourses.reduce((a, b) => (toMs(b.createdAt) > toMs(a.createdAt) ? b : a))
+                                      : (allPlatformCourses[allPlatformCourses.length - 1] || null);
+                                    if (!newestCourse) return null;
+                                    const isEnrolledNew = isAdmin || (!isCourseAccessRevoked(userProfile, newestCourse) && (!!(userProfile?.progress && userProfile.progress[newestCourse.id] && userProfile.progress[newestCourse.id].accessStatus !== 'revoked') || isProfileRegisteredForCourse(userProfile, newestCourse)));
+                                    return (
+                                      <div className="relative overflow-hidden space-y-4 rounded-3xl p-4 md:p-6 bg-gradient-to-br from-teal-600 via-emerald-600 to-cyan-700 border border-teal-500/40 shadow-md">
+                                        <div className="absolute top-0 right-0 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none -mr-10 -mt-10" />
+                                        <div className="relative z-10 flex items-center gap-3 flex-wrap">
+                                          <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2.5">
+                                            <span className="relative flex h-2.5 w-2.5">
+                                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
+                                              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400"></span>
+                                            </span>
+                                            New Course Alert
+                                          </h3>
+                                          <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 px-2.5 py-1 rounded-full shadow-sm">🔥 Just published</span>
+                                        </div>
+                                        <div className="relative z-10">
+                                          <TwoColumnCourseCard
+                                            key={newestCourse.id}
+                                            course={newestCourse}
+                                            userProfile={userProfile}
+                                            isEnrolled={isEnrolledNew}
+                                            lessonStats={courseStats[newestCourse.id] || null}
+                                            onSelect={() => {
+                                              if (isGuest) {
+                                                showCiyaToast("Please Sign In with Google to unlock full access to mini-videos, daily study materials, quizzes, live assignments and certificate tracking!");
+                                                handleLogin();
+                                                return;
+                                              }
+                                              setSplashPreviewCourse(newestCourse);
+                                              setIsCourseCardSplashOpen(true);
+                                            }}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
+
+                                  {/* BEGINNERS COURSE SECTION */}
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-emerald-50/70 border border-emerald-200/60">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                      <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Beginners Course</h3>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full">Free starter tracks</span>
+                                    </div>
+                                    {/* Auto-scroll info slide: one slide, under the beginners course */}
+                                    <AnnouncementCarouselCard
+                                      maxSlides={1}
+                                      onNavigateTab={(tab) => { if (tab === 'courses' || tab === 'leaderboard') setCoursesViewTab(tab); }}
+                                    />
+                                    {beginnerCourses.length > 0 ? renderCourseGrid(beginnerCourses) : (
+                                      <div className="text-center py-10 bg-slate-50 border border-slate-200/60 rounded-3xl text-xs font-bold text-slate-500">
+                                        No beginners courses available yet.
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* ADVANCED COURSE SECTION */}
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-indigo-50/70 border border-indigo-200/60">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                      <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Advanced Course</h3>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-full">Paid professional tracks</span>
+                                    </div>
+                                    {advancedCourses.length > 0 ? renderCourseGrid(advancedCourses) : (
+                                      <div className="text-center py-10 bg-slate-50 border border-slate-200/60 rounded-3xl text-xs font-bold text-slate-500">
+                                        No advanced courses available yet.
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* MASTERCLASS SECTION */}
+                                  <div className="space-y-4 rounded-3xl p-4 md:p-6 bg-amber-50/70 border border-amber-200/60">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                      <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight text-slate-900">Masterclass</h3>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full">Premium expert tracks</span>
+                                    </div>
+                                    {masterclassCourses.length > 0 ? renderCourseGrid(masterclassCourses) : (
+                                      <div className="text-center py-10 bg-slate-50 border border-slate-200/60 rounded-3xl text-xs font-bold text-slate-500">
+                                        Masterclass courses are coming soon.
+                                      </div>
+                                    )}
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         )}
 
@@ -8138,6 +9466,8 @@ export default function StudentDashboard() {
 
                           const activeCohort = selectedLeaderboardCohort || (studentCohort !== 'Cohort 1' && studentCohort !== 'Cohort 2' ? studentCohort : 'Cohort 4');
                           const staticCohortEntries = staticLeaderboardData[activeCohort] || staticLeaderboardData['Cohort 4'] || [];
+                          const isLiveBoard = Array.isArray(liveLeaderboardEntries) && liveLeaderboardEntries.length > 0;
+                          const cohortEntries = isLiveBoard ? liveLeaderboardEntries! : staticCohortEntries;
 
                           return (
                             <div className="mt-2 bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm max-w-5xl mx-auto space-y-6 text-left font-sans">
@@ -8145,15 +9475,22 @@ export default function StudentDashboard() {
                                 <div className="space-y-1">
                                   <h4 className="text-base font-black uppercase text-slate-900 flex items-center gap-2">
                                     <Award className="w-5 h-5 text-amber-500" />
-                                    🏆 {activeCohort} Official Leaderboard Standings
+                                    🏆 {activeCohort} Official Leaderboard Standings {isLiveBoard && (
+                                      <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+                                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                                        Live
+                                      </span>
+                                    )}
                                   </h4>
                                   <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-                                    Official student standings updated periodically by CIYA academy admin.
+                                    {isLiveBoard
+                                      ? 'Live standings: every lesson watched, check passed, and quiz score lands on this board instantly.'
+                                      : 'Official student standings updated periodically by CIYA academy admin.'}
                                   </p>
                                 </div>
                               </div>
 
-                              {staticCohortEntries.length === 0 ? (
+                              {cohortEntries.length === 0 ? (
                                 <div className="text-center py-10 bg-slate-50 border border-slate-200/60 rounded-2xl p-6">
                                   <span className="text-3xl block mb-2 select-none">📊</span>
                                   <h5 className="text-xs font-black text-slate-700 uppercase tracking-wide">No Rankings Available for {activeCohort}</h5>
@@ -8172,7 +9509,7 @@ export default function StudentDashboard() {
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                      {staticCohortEntries.map((entry, idx) => {
+                                      {cohortEntries.map((entry, idx) => {
                                         const isMe = entry.email?.toLowerCase() === currentUser?.email?.toLowerCase();
                                         const rankNum = entry.rank || idx + 1;
                                         const isTop1 = rankNum === 1;
@@ -8274,13 +9611,29 @@ export default function StudentDashboard() {
           )}
           </motion.div>
         </div>
-        </PullToRefresh>
+        </div>
+        </div>
       </main>
 
+      {/* Push notifications opt-in banner. Browsers only show the system
+          permission prompt from a real tap, so the ask lives on Enable. */}
+      {showPushBanner && (
+        <div className="fixed inset-x-0 bottom-20 sm:bottom-4 z-[70] flex justify-center px-3 pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-900 text-white shadow-2xl border border-white/10 p-4 flex items-center gap-3">
+            <span className="text-2xl shrink-0" aria-hidden="true">🔔</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] uppercase font-black tracking-wide text-emerald-300">Turn on push alerts</p>
+              <p className="text-xs text-slate-200 leading-snug mt-0.5">Get course unlocks, approvals and announcements even when the app is closed.</p>
+            </div>
+            <button onClick={handleEnablePush} className="shrink-0 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-[11px] font-black uppercase px-4 py-2">Enable</button>
+            <button onClick={handleDismissPushBanner} className="shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold uppercase px-3 py-2">Not now</button>
+          </div>
+        </div>
+      )}
       {/* Mobile Native App Bottom Navigation Bar */}
-      {(!isBuzzChatActive || currentView !== 'buzz') && (
+      {(!isBuzzChatActive || currentView !== 'buzz') && !(currentView === 'courses' && !!selectedCourseId && new URLSearchParams(location.search).get('syllabus') === 'false') && !isStudyStatsOpen && currentView !== 'profile' && currentView !== 'membership' && currentView !== 'quizscores' && currentView !== 'notificationsettings' && (currentView as string) !== 'notifications' && !isNotificationsPopupOpen && (
         <nav 
-          className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-slate-900 border-t border-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.35)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)] select-none transition-all duration-300"
+          className={`ciya-bottom-nav md:hidden fixed bottom-0 inset-x-0 z-50 bg-gradient-to-b from-slate-900 via-slate-900 to-[#052e23] border-t border-white/10 shadow-[0_-10px_36px_rgba(6,95,70,0.45)] px-2 pt-1 pb-[max(env(safe-area-inset-bottom),10px)] select-none transition-all duration-300 ${isCourseCardSplashOpen ? 'translate-y-full opacity-0 pointer-events-none' : ''}`}
           aria-label="Mobile Navigation"
         >
         <div className="grid grid-cols-5 items-center max-w-lg mx-auto relative">
@@ -8316,20 +9669,20 @@ export default function StudentDashboard() {
                     <motion.div
                       layoutId="mobileNavActiveBubble"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/40 ring-4 ring-slate-900 z-10"
+                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/50 ring-4 ring-slate-900 z-10"
                     >
                       <Compass className="w-5 h-5 stroke-[2.5]" />
                     </motion.div>
-                    <span className="text-[10px] font-black text-emerald-400 tracking-tight leading-none mt-auto pt-4">
+                    <span className="text-[10px] font-black text-emerald-300 tracking-tight leading-none mt-auto pt-4">
                       Explore
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className="p-1 text-slate-400 group-hover:text-slate-200 transition-colors">
+                    <div className="p-1 text-slate-300 group-hover:text-white transition-colors">
                       <Compass className="w-5 h-5 stroke-2" />
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-200 tracking-tight leading-none mt-0.5">
+                    <span className="text-[10px] font-semibold text-slate-300 group-hover:text-white tracking-tight leading-none mt-0.5">
                       Explore
                     </span>
                   </>
@@ -8368,20 +9721,20 @@ export default function StudentDashboard() {
                     <motion.div
                       layoutId="mobileNavActiveBubble"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/40 ring-4 ring-slate-900 z-10"
+                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/50 ring-4 ring-slate-900 z-10"
                     >
                       <BookOpen className="w-5 h-5 stroke-[2.5]" />
                     </motion.div>
-                    <span className="text-[10px] font-black text-emerald-400 tracking-tight leading-none mt-auto pt-4">
+                    <span className="text-[10px] font-black text-emerald-300 tracking-tight leading-none mt-auto pt-4">
                       Course
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className="p-1 text-slate-400 group-hover:text-slate-200 transition-colors">
+                    <div className="p-1 text-slate-300 group-hover:text-white transition-colors">
                       <BookOpen className="w-5 h-5 stroke-2" />
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-200 tracking-tight leading-none mt-0.5">
+                    <span className="text-[10px] font-semibold text-slate-300 group-hover:text-white tracking-tight leading-none mt-0.5">
                       Course
                     </span>
                   </>
@@ -8410,20 +9763,20 @@ export default function StudentDashboard() {
                     <motion.div
                       layoutId="mobileNavActiveBubble"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/40 ring-4 ring-slate-900 z-10"
+                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/50 ring-4 ring-slate-900 z-10"
                     >
                       <MessageCircle className="w-5 h-5 stroke-[2.5]" />
                     </motion.div>
-                    <span className="text-[10px] font-black text-emerald-400 tracking-tight leading-none mt-auto pt-4">
+                    <span className="text-[10px] font-black text-emerald-300 tracking-tight leading-none mt-auto pt-4">
                       Buzz
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className="p-1 text-slate-400 group-hover:text-slate-200 transition-colors">
+                    <div className="p-1 text-slate-300 group-hover:text-white transition-colors">
                       <MessageCircle className="w-5 h-5 stroke-2" />
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-200 tracking-tight leading-none mt-0.5">
+                    <span className="text-[10px] font-semibold text-slate-300 group-hover:text-white tracking-tight leading-none mt-0.5">
                       Buzz
                     </span>
                   </>
@@ -8452,20 +9805,20 @@ export default function StudentDashboard() {
                     <motion.div
                       layoutId="mobileNavActiveBubble"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/40 ring-4 ring-slate-900 z-10"
+                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/50 ring-4 ring-slate-900 z-10"
                     >
-                      <Sparkles className="w-5 h-5 stroke-[2.5]" />
+                      <LayoutTemplate className="w-5 h-5 stroke-[2.5]" />
                     </motion.div>
-                    <span className="text-[10px] font-black text-emerald-400 tracking-tight leading-none mt-auto pt-4">
+                    <span className="text-[10px] font-black text-emerald-300 tracking-tight leading-none mt-auto pt-4">
                       Template
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className="p-1 text-slate-400 group-hover:text-slate-200 transition-colors">
-                      <Sparkles className="w-5 h-5 stroke-2" />
+                    <div className="p-1 text-slate-300 group-hover:text-white transition-colors">
+                      <LayoutTemplate className="w-5 h-5 stroke-2" />
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-200 tracking-tight leading-none mt-0.5">
+                    <span className="text-[10px] font-semibold text-slate-300 group-hover:text-white tracking-tight leading-none mt-0.5">
                       Template
                     </span>
                   </>
@@ -8476,7 +9829,7 @@ export default function StudentDashboard() {
 
           {/* 5. Menu / Action Sheet */}
           {(() => {
-            const isActive = isMobileMenuOpen || ((currentView === 'profile' || currentView === 'notifications') && !isRegisteredCoursesSplashOpen && !isBuzzSplashOpen && !isTemplateSplashOpen);
+            const isActive = isMobileMenuOpen || ((currentView === 'notifications') && !isRegisteredCoursesSplashOpen && !isBuzzSplashOpen && !isTemplateSplashOpen);
             return (
               <button
                 type="button"
@@ -8494,23 +9847,20 @@ export default function StudentDashboard() {
                     <motion.div
                       layoutId="mobileNavActiveBubble"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/40 ring-4 ring-slate-900 z-10"
+                      className="absolute -top-3.5 sm:-top-4 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/50 ring-4 ring-slate-900 z-10"
                     >
                       <UserIcon className="w-5 h-5 stroke-[2.5]" />
                     </motion.div>
-                    <span className="text-[10px] font-black text-emerald-400 tracking-tight leading-none mt-auto pt-4">
+                    <span className="text-[10px] font-black text-emerald-300 tracking-tight leading-none mt-auto pt-4">
                       Menu
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className="relative p-1 text-slate-400 group-hover:text-slate-200 transition-colors">
+                    <div className="relative p-1 text-slate-300 group-hover:text-white transition-colors">
                       <UserIcon className="w-5 h-5 stroke-2" />
-                      {unreadNotificationsCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-slate-900 animate-pulse" />
-                      )}
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-200 tracking-tight leading-none mt-0.5">
+                    <span className="text-[10px] font-semibold text-slate-300 group-hover:text-white tracking-tight leading-none mt-0.5">
                       Menu
                     </span>
                   </>
@@ -8527,101 +9877,120 @@ export default function StudentDashboard() {
         <div className="fixed inset-0 z-40 md:hidden flex flex-col justify-end pointer-events-none">
           {/* Frosted dark backdrop */}
           <div 
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity pointer-events-auto"
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-md transition-opacity pointer-events-auto"
             onClick={() => setIsMobileMenuOpen(false)}
           />
 
           {/* Slide-Up Sheet Container (Positioned strictly above bottom navigation bar) */}
           <motion.div 
             initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            transition={{ type: "spring", damping: 28, stiffness: 280 }}
+            animate={{ y: 0, transition: { type: 'spring', damping: 28, stiffness: 320, mass: 1.05 } }}
             className="fixed inset-x-0 bottom-[62px] sm:bottom-[68px] z-40 max-w-xl mx-auto bg-white rounded-t-[32px] p-5 pb-6 shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 max-h-[calc(85dvh-64px)] overflow-y-auto font-sans text-left pointer-events-auto"
           >
             {/* Grab Handle */}
             <div className="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mb-4" />
 
-            {/* Profile Overview Card */}
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
-                  {currentUser?.photoURL ? (
-                    <img src={currentUser.photoURL} alt="Avatar" className="w-full h-full object-cover" />
-                  ) : (
-                    (userProfile?.fullName || currentUser?.displayName || 'S').slice(0, 1).toUpperCase()
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h4 className="text-sm font-black text-slate-900 truncate">
-                    {userProfile?.fullName || currentUser?.displayName || (isGuest ? 'Guest Student' : 'Student')}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 font-semibold truncate font-mono">
-                    {currentUser?.email || 'Browse & preview courses'}
-                  </p>
-                </div>
-              </div>
-
+            {/* Profile Section (photo on top, name + email below, edit at the bottom) */}
+            <div className="relative bg-gradient-to-br from-teal-700 via-emerald-600 to-teal-800 rounded-3xl p-5 pt-6 pb-4 mb-3 text-center overflow-hidden">
+                <div aria-hidden="true" className="absolute -top-10 -right-8 w-32 h-32 rounded-full bg-emerald-300/20 blur-2xl pointer-events-none" />
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/20 border border-white/30 text-white hover:bg-white/35 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
-            </div>
-
-            {/* Sheet Menu Options */}
-            <div className="space-y-1.5 text-xs font-bold">
-              {/* Profile Settings */}
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-white/20 border border-white/30 text-white font-black text-lg flex items-center justify-center shadow-lg overflow-hidden">
+                {(userProfile?.photoURL || currentUser?.photoURL) ? (
+                  <img src={userProfile?.photoURL || currentUser?.photoURL} alt="Avatar" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  (userProfile?.fullName || currentUser?.displayName || 'S').slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <h4 className="mt-2.5 text-sm font-black text-white truncate max-w-[250px] mx-auto">
+                {userProfile?.fullName || currentUser?.displayName || (isGuest ? 'Guest Student' : 'Student')}
+              </h4>
+              <p className="text-[11px] text-emerald-100/85 font-semibold font-mono truncate max-w-[250px] mx-auto">
+                {currentUser?.email || 'Browse & preview courses'}
+              </p>
               {!isGuest && (
                 <button
                   type="button"
-                  onClick={() => handleViewChange('profile')}
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleViewChange('profile');
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-white text-teal-800 font-black text-[11px] uppercase tracking-wide shadow-md border-0 cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  <UserIcon className="w-3.5 h-3.5" />
+                  View Profile
+                </button>
+              )}
+            </div>
+
+            {/* Settings Section */}
+            <div className="px-1 mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400 text-left select-none">
+              Settings
+            </div>
+            <div className="space-y-1.5 text-xs font-bold">
+                            {/* CIYA Membership */}
+              {!isGuest && (
+                <button
+                  type="button"
+                  onClick={() => handleViewChange('membership')}
                   className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all border cursor-pointer ${
-                    currentView === 'profile'
+                    currentView === 'membership'
                       ? 'bg-indigo-50 border-indigo-200 text-indigo-900 font-black'
                       : 'bg-white hover:bg-slate-50 border-slate-200/60 text-slate-800 font-extrabold'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                      <UserIcon className="w-4 h-4" />
-                    </div>
-                    <span>My Profile & Settings</span>
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-sm"><Award className="w-4 h-4" /></div>
+                    <span>CIYA Membership</span>
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>
               )}
 
-              {/* Notification Desk */}
+              {/* Quiz Score Sheet */}
               {!isGuest && (
                 <button
                   type="button"
-                  onClick={() => handleViewChange('notifications')}
+                  onClick={() => handleViewChange('quizscores')}
                   className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all border cursor-pointer ${
-                    currentView === 'notifications'
+                    currentView === 'quizscores'
                       ? 'bg-indigo-50 border-indigo-200 text-indigo-900 font-black'
                       : 'bg-white hover:bg-slate-50 border-slate-200/60 text-slate-800 font-extrabold'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                      <Bell className="w-4 h-4" />
-                    </div>
-                    <span>Notification Desk</span>
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm"><Edit3 className="w-4 h-4" /></div>
+                    <span>Quiz Score Sheet</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {unreadNotificationsCount > 0 && (
-                      <span className="bg-rose-550 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                        {unreadNotificationsCount} new
-                      </span>
-                    )}
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>
               )}
 
-              {/* Admin Panel Link */}
+              {/* Notifications */}
+              {!isGuest && (
+                <button
+                  type="button"
+                  onClick={() => handleViewChange('notificationsettings')}
+                  className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all border cursor-pointer ${
+                    currentView === 'notificationsettings'
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-900 font-black'
+                      : 'bg-white hover:bg-slate-50 border-slate-200/60 text-slate-800 font-extrabold'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm"><Bell className="w-4 h-4" /></div>
+                    <span>Notifications</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+              )}
+
+                            {/* Admin Panel Link */}
               {isAdmin && (
                 <Link
                   to="/admin"
@@ -8629,9 +9998,7 @@ export default function StudentDashboard() {
                   className="w-full flex items-center justify-between p-3.5 rounded-2xl transition-all border border-amber-200 bg-amber-50 text-amber-900 font-black no-underline"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0">
-                      💻
-                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm"><Lock className="w-4 h-4" /></div>
                     <span>Admin Control Panel</span>
                   </div>
                   <ChevronRight className="w-4 h-4 text-amber-600" />
@@ -8722,11 +10089,19 @@ export default function StudentDashboard() {
         course={splashPreviewCourse}
         userProfile={userProfile}
         isAdmin={isAdmin}
+        lessonStats={splashPreviewCourse ? (courseStats[splashPreviewCourse.id] || null) : null}
         onClose={() => setIsCourseCardSplashOpen(false)}
         onViewDescription={(courseId) => {
           setIsCourseCardSplashOpen(false);
-          handleSelectCourseId(courseId);
+          handlePreviewCourseId(courseId);
         }}
+      />
+
+      {/* Study Performance Bottom Splash Modal */}
+      <StudyStatsSplashModal
+        isOpen={isStudyStatsOpen}
+        onClose={() => setIsStudyStatsOpen(false)}
+        studyTime={studyTimeMap}
       />
 
       {/* 2. Registered Courses Bottom Splash Modal */}
@@ -8739,8 +10114,15 @@ export default function StudentDashboard() {
         onViewAssignments={() => handleViewChange('assignments')}
         onSelectCourse={(courseId) => {
           setIsRegisteredCoursesSplashOpen(false);
-          handleSelectCourseId(courseId);
-          navigate(`/dashboard?view=courses&courseId=${courseId}&syllabus=false`);
+          if (!courseId || isAdmin || isCourseHydrated(courseId)) {
+            handleSelectCourseId(courseId);
+            navigate(`/dashboard?view=courses&courseId=${courseId}&syllabus=false`);
+          } else {
+            // The access code is demanded here and the app stays put; the
+            // classroom only opens once the code is accepted (or the student
+            // cancels back to the course's splash card below).
+            handleGatedSelectCourseId(courseId);
+          }
         }}
         onBrowseCatalog={() => {
           setIsRegisteredCoursesSplashOpen(false);
@@ -8748,6 +10130,27 @@ export default function StudentDashboard() {
           setCurrentView('courses');
         }}
       />
+
+      {unlockGate && (
+        <CourseAccessCodeModal
+          codeType={unlockGate.codeType}
+          courseTitle={courses.find((c) => c.id === unlockGate.courseId)?.title || ''}
+          busy={unlockGate.busy}
+          error={unlockGate.error}
+          onCancel={() => {
+            const cancelledCourse = unlockGate ? courses.find((c) => c.id === unlockGate.courseId) || null : null;
+            const cameFromDetails = !!cancelledCourse && currentView === 'courses' && selectedCourseId === cancelledCourse.id && new URLSearchParams(location.search).get('syllabus') === 'true';
+            setUnlockGate(null);
+            if (cancelledCourse && !cameFromDetails) {
+              // No code entered: fall back to the course's splash card instead
+              // of dropping the student into a locked classroom.
+              setSplashPreviewCourse(cancelledCourse);
+              setIsCourseCardSplashOpen(true);
+            }
+          }}
+          onSubmit={handleUnlockSubmit}
+        />
+      )}
 
       {/* 3. Buzz Bottom Splash Modal (Live Chat & Academy Blog in standalone views) */}
       <BuzzSplashModal
@@ -8838,13 +10241,15 @@ export default function StudentDashboard() {
               </h2>
               
               <p className="text-slate-600 text-sm leading-relaxed">
-                Your admission profile and CIYA Five days Free Website Development Training benefits have been fully verified and activated. We are incredibly excited to welcome you into our intensive training cohort.
+                {advancedUnlockedCourse
+                  ? `Your enrollment for "${advancedUnlockedCourse.title}" has been verified and activated. You now have full access to the advanced classroom.`
+                  : 'Your admission profile and CIYA Five days Free Website Development Training benefits have been fully verified and activated. We are incredibly excited to welcome you into our intensive training cohort.'}
               </p>
 
               <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 text-left mt-6">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Your Enrolled Course Pathway:</span>
                 <p className="font-extrabold text-slate-800 text-base md:text-lg mt-1 flex items-center gap-2">
-                  📚 {userProfile?.recommendedPath || userProfile?.courseType || "Custom Tech Track"}
+                  📚 {advancedUnlockedCourse?.title || userProfile?.recommendedPath || userProfile?.courseType || "Custom Tech Track"}
                 </p>
                 <p className="text-xs text-slate-500 mt-1 italic">
                   Course access has been fully unlocked. Your course tracks, daily milestones, and training assets are ready in your portal.
@@ -8854,7 +10259,7 @@ export default function StudentDashboard() {
 
             <div className="mt-8">
               <button
-                onClick={() => setShowCongratsPopup(false)}
+                onClick={() => { setShowCongratsPopup(false); setAdvancedUnlockedCourse(null); }}
                 className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold text-lg rounded-xl transition-all shadow-xl shadow-slate-900/15 cursor-pointer transform active:scale-95 border-0"
               >
                 Enter Dashboard 🚀
@@ -8965,7 +10370,7 @@ export default function StudentDashboard() {
               <div className="space-y-0.5">
                 <span className="text-[10px] font-bold text-purple-500 uppercase tracking-widest block">Class Registration Tuition Fee</span>
                 <span className="text-2xl font-black text-purple-950">
-                  ₦{(appSettings?.advancedCourseSettings?.price ?? 50000).toLocaleString()}
+                  ₦{(advancedPaymentCourse?.price ?? appSettings?.advancedCourseSettings?.price ?? 50000).toLocaleString()}
                 </span>
               </div>
               <span className="text-2xl">⚡</span>
@@ -8981,11 +10386,11 @@ export default function StudentDashboard() {
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <span className="text-slate-400">Bank Name</span>
                   <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-slate-900 font-extrabold">{appSettings?.advancedCourseSettings?.bankName ?? 'United Bank for Africa (UBA)'}</span>
+                    <span className="text-slate-900 font-extrabold">{appSettings?.advancedCourseSettings?.bankName ?? 'Moniepoint'}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.bankName ?? 'United Bank for Africa (UBA)');
+                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.bankName ?? 'Moniepoint');
                         showToast('Copied Bank Name! 📋');
                       }}
                       className="text-[10px] text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border-0 rounded px-1.5 py-0.5 cursor-pointer font-bold"
@@ -8998,11 +10403,11 @@ export default function StudentDashboard() {
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <span className="text-slate-400">Account Name</span>
                   <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-slate-900 font-extrabold text-right truncate max-w-[200px]">{appSettings?.advancedCourseSettings?.accountName ?? 'CIYA Academy International Ltd'}</span>
+                    <span className="text-slate-900 font-extrabold text-right truncate max-w-[200px]">{appSettings?.advancedCourseSettings?.accountName || 'Not set'}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.accountName ?? 'CIYA Academy International Ltd');
+                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.accountName || '');
                         showToast('Copied Account Name! 📋');
                       }}
                       className="text-[10px] text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border-0 rounded px-1.5 py-0.5 cursor-pointer font-bold"
@@ -9015,11 +10420,11 @@ export default function StudentDashboard() {
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Account Number</span>
                   <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-slate-900 font-black tracking-wide">{appSettings?.advancedCourseSettings?.accountNumber ?? '1023948576'}</span>
+                    <span className="text-slate-900 font-black tracking-wide">{appSettings?.advancedCourseSettings?.accountNumber ?? '5070133907'}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.accountNumber ?? '1023948576');
+                        navigator.clipboard.writeText(appSettings?.advancedCourseSettings?.accountNumber ?? '5070133907');
                         showToast('Copied Account Number! 📋');
                       }}
                       className="text-[10px] text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border-0 rounded px-1.5 py-0.5 cursor-pointer font-bold"
@@ -9034,8 +10439,15 @@ export default function StudentDashboard() {
             {/* Countdown / Rotating code sync status block */}
             <AdvancedCoursePasscodeSection
               secret={appSettings?.advancedCourseSettings?.secretPasscode ?? 'CIYA_ADVANCED_PASSCODE_SECRET_2026'}
-              onVerifySuccess={async () => {
+              onVerifySuccess={async (passcode?: string) => {
                 try {
+                  if (passcode) {
+                    const gated = await fetchServerCourseGated(advancedPaymentCourse.id, passcode);
+                    if (gated.status === 'ok') {
+                      coursesStore.upsertFromServer([gated.course]);
+                      applyServerCourse(gated.course);
+                    }
+                  }
                   const courseId = advancedPaymentCourse.id;
                   const allAvailableCourses = coursesStore.getCourses();
                   
@@ -9098,7 +10510,7 @@ export default function StudentDashboard() {
                           createdAt: serverTimestamp(),
                           updatedAt: serverTimestamp()
                         };
-                        await setDoc(userRef, newProfileData);
+                        await setDoc(userRef, newProfileData, { merge: true });
                       } else {
                         await setDoc(userRef, dbUpdates, { merge: true });
                       }
@@ -9108,19 +10520,21 @@ export default function StudentDashboard() {
                     }
                   }
 
+                  const unlockedCourseCopy = { ...advancedPaymentCourse };
                   setAdvancedPaymentCourse(null);
                   setSelectedCourseId(courseId);
                   navigate(`/dashboard?view=courses&courseId=${courseId}`);
+                  setAdvancedUnlockedCourse(unlockedCourseCopy);
                   setShowCongratsPopup(true);
                   showToast(`🎉 Success! Advanced track unlocked!`);
                 } catch (err: any) {
                   console.error("Advanced enrollment error:", err);
-                  alert(`Passcode correct, but failed to save enrollment in database: ${err?.message || err || 'Unknown Error'}. Please check connection and try again.`);
+                  showCiyaToast(`Passcode correct, but failed to save enrollment in database: ${err?.message || err || 'Unknown Error'}. Please check connection and try again.`);
                 }
               }}
               whatsappNumber={appSettings?.advancedCourseSettings?.whatsappNumber ?? '+2349042544355'}
               courseTitle={advancedPaymentCourse.title}
-              price={appSettings?.advancedCourseSettings?.price ?? 50000}
+              price={advancedPaymentCourse?.price ?? appSettings?.advancedCourseSettings?.price ?? 50000}
               userEmail={currentUser?.email || ''}
             />
 

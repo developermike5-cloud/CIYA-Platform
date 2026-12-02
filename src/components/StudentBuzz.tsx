@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Users, 
-  User as UserIcon,
+  Info, 
   Send, 
   ArrowLeft, 
   Search, 
@@ -20,14 +20,20 @@ import {
   Shield, 
   ExternalLink,
   MessageSquare,
-  Sparkles,
   Reply,
   Trash2,
   Forward,
   Bookmark,
   MoreVertical,
   ChevronRight,
-  Download
+  Download,
+  BadgeCheck,
+  ListChecks,
+  UserPlus,
+  Copy,
+  MessageCircle,
+  ChevronDown,
+  Clock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
@@ -48,10 +54,29 @@ import {
   subscribeToGroupTyping,
   subscribeToBuzzCategories,
   DEFAULT_BUZZ_CATEGORIES,
-  subscribeToStarredMessages
+  subscribeToStarredMessages,
+  joinBuzzGroup,
+  subscribeToMessageComments,
+  sendMessageComment,
+  updateCommentReaction,
+  deleteMessageComment,
+  BuzzComment
 } from '../services/buzzRtdbService';
+import { db } from '../firebase';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { dispatchNotification } from '../services/notifyHub';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { Star, AlertCircle } from 'lucide-react';
+import { showCiyaToast } from './CiyaToast';
+
+// Fallback rules shown in the join popup when the admin has not written custom rules
+const DEFAULT_GROUP_RULES = [
+  '1. Be respectful and kind to every member of this group.',
+  '2. No spam, scams, or irrelevant promotions.',
+  '3. Keep discussions on the topic of this group.',
+  '4. Never share another student\'s personal information.',
+  '5. Report any concern to a CIYA admin.'
+].join('\n');
 
 interface StudentBuzzProps {
   currentUser: any;
@@ -60,6 +85,23 @@ interface StudentBuzzProps {
   onLoginRequest: () => void;
   onActiveChatChange?: (active: boolean) => void;
 }
+
+// WhatsApp-style day separators for the chat stream
+const sameCalendarDay = (a?: number, b?: number) => {
+  const da = new Date(a || 0), db = new Date(b || 0);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+};
+const formatBuzzDateDivider = (ts?: number) => {
+  const d = new Date(ts || 0);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (diff <= 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  if (diff < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+};
 
 export default function StudentBuzz({
   currentUser,
@@ -84,6 +126,26 @@ export default function StudentBuzz({
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  // Comments on a message (text + image only, no videos)
+  const [commentsMessage, setCommentsMessage] = useState<BuzzMessage | null>(null);
+  const [comments, setComments] = useState<BuzzComment[]>([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [commentFile, setCommentFile] = useState<File | null>(null);
+  const [commentPreviewUrl, setCommentPreviewUrl] = useState<string | null>(null);
+  const [sendingComment, setSendingComment] = useState(false);
+  // Selected comment inside the comments panel (reactions / copy / delete)
+  const [selectedCommentId, setSelectedCommentId] = useState<string | null>(null);
+  const [showCommentDeleteConfirm, setShowCommentDeleteConfirm] = useState<string | null>(null);
+  // Jump straight to a saved favourite message when its group opens
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [messageLimit, setMessageLimit] = useState(50);
+  const pendingJumpRef = useRef<string | null>(null);
+  // Profile photos fetched from Firestore for senders whose messages/comments lack senderPhoto
+  const [profilePhotos, setProfilePhotos] = useState<Record<string, string>>({});
+  const profilePhotoFetchedRef = useRef<Set<string>>(new Set());
+  const commentFileInputRef = useRef<HTMLInputElement | null>(null);
   const [categories, setCategories] = useState<string[]>(['All', 'Favourite', 'Website Development', 'Mobile App Development']);
 
   // Favourite messages state
@@ -107,6 +169,63 @@ export default function StudentBuzz({
       onActiveChatChange(!!activeGroupId);
     }
   }, [activeGroupId, onActiveChatChange]);
+
+  // Chat wallpaper: three looks, switchable from the group info panel and
+  // remembered per student (device localStorage first, Firestore doc second
+  // so the choice follows the student to another device).
+  const BUZZ_WALLPAPERS: { key: string; name: string; chat: string; preview: string; pattern?: React.CSSProperties }[] = [
+    {
+      key: 'classic',
+      name: 'Classic',
+      chat: 'bg-white',
+      preview: 'bg-white border border-slate-200'
+    },
+    {
+      key: 'emerald',
+      name: 'Emerald',
+      chat: 'bg-white',
+      preview: 'bg-white',
+      pattern: {
+        backgroundImage: 'radial-gradient(rgba(13,148,136,0.13) 1.3px, transparent 1.7px), linear-gradient(140deg, #ccfbf1 0%, #f0fdfa 42%, #a7f3d0 100%)',
+        backgroundSize: '20px 20px, 100% 100%'
+      }
+    },
+    {
+      key: 'midnight',
+      name: 'Midnight',
+      chat: 'bg-slate-950',
+      preview: 'bg-slate-950',
+      pattern: {
+        backgroundImage: 'radial-gradient(rgba(255,255,255,0.07) 1.3px, transparent 1.7px), linear-gradient(140deg, #020617 0%, #052e23 52%, #1e1b4b 100%)',
+        backgroundSize: '24px 24px, 100% 100%'
+      }
+    }
+  ];
+  const buzzWallpaperKey = (k: string | null) => (BUZZ_WALLPAPERS.find(w => w.key === k)?.key || 'classic');
+  const [buzzWallpaper, setBuzzWallpaper] = useState<string>(() => {
+    try { return buzzWallpaperKey(localStorage.getItem('ciya_buzz_wallpaper')); } catch (e) { return 'classic'; }
+  });
+  const isDarkBuzzWallpaper = buzzWallpaper === 'midnight';
+  const activeWallpaper = BUZZ_WALLPAPERS.find(w => w.key === buzzWallpaper) || BUZZ_WALLPAPERS[0];
+
+  // Cross-device restore: a saved Firestore choice wins only when this device
+  // has never picked one of its own.
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    try {
+      if (localStorage.getItem('ciya_buzz_wallpaper')) return;
+    } catch (e) { return; }
+    const saved = (userProfile as any)?.buzzWallpaper;
+    if (saved) setBuzzWallpaper(buzzWallpaperKey(String(saved)));
+  }, [currentUser?.uid, (userProfile as any)?.buzzWallpaper]);
+
+  const changeBuzzWallpaper = (key: string) => {
+    setBuzzWallpaper(buzzWallpaperKey(key));
+    try { localStorage.setItem('ciya_buzz_wallpaper', buzzWallpaperKey(key)); } catch (e) {}
+    if (currentUser?.uid) {
+      updateDoc(doc(db, 'users', currentUser.uid), { buzzWallpaper: buzzWallpaperKey(key) }).catch(() => {});
+    }
+  };
 
   // Messages & RTDB stream
   const [messages, setMessages] = useState<BuzzMessage[]>([]);
@@ -139,6 +258,7 @@ export default function StudentBuzz({
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const autoScrollHoldRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -150,12 +270,15 @@ export default function StudentBuzz({
         uid: currentUser.uid,
         name: userProfile?.fullName || currentUser.displayName || 'Student',
         email: currentUser.email || '',
-        photoUrl: userProfile?.photoUrl || currentUser.photoURL || ''
+        photoUrl: userProfile?.photoURL || currentUser.photoURL || ''
       },
-      activeGroupId || undefined
+      activeGroupId || undefined,
+      // The dashboard owns the online/offline lifecycle now: closing Buzz
+      // must not mark a student offline while they are still in the app.
+      { isAdmin: effectiveIsAdmin, keepOnlineOnCleanup: true }
     );
     return () => cleanupPresence();
-  }, [currentUser?.uid, userProfile?.fullName, userProfile?.photoUrl, activeGroupId]);
+  }, [currentUser?.uid, userProfile?.fullName, userProfile?.photoURL, activeGroupId]);
 
   // 2. Subscribe to online academy students
   useEffect(() => {
@@ -219,7 +342,7 @@ export default function StudentBuzz({
     const unsubMessages = subscribeToGroupMessagesRTDB(activeGroupId, (loadedMessages) => {
       setMessages(loadedMessages);
       setLoadingMessages(false);
-    }, 50);
+    }, messageLimit);
 
     // Subscribe to typing notifications in this group
     const unsubTyping = subscribeToGroupTyping(
@@ -236,14 +359,88 @@ export default function StudentBuzz({
         setUserTyping(activeGroupId, currentUser.uid, '', false);
       }
     };
-  }, [activeGroupId, currentUser?.uid]);
+  }, [activeGroupId, currentUser?.uid, messageLimit]);
 
-  // Scroll to bottom when messages update
+  // Subscribe to comments of the message the comments panel is open on
   useEffect(() => {
-    if (activeGroupId && messagesEndRef.current) {
+    if (!commentsMessage || !activeGroupId) {
+      setComments([]);
+      setSelectedCommentId(null);
+      return;
+    }
+    setLoadingComments(true);
+    const unsubComments = subscribeToMessageComments(activeGroupId, commentsMessage.id, (list) => {
+      setComments(list);
+      setLoadingComments(false);
+    }, 100);
+    return () => {
+      unsubComments();
+    };
+  }, [commentsMessage?.id, activeGroupId]);
+
+  // Fetch uploaded profile photos for senders whose messages/comments lack senderPhoto
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    const uids = new Set<string>();
+    for (const m of messages) {
+      if (!m.senderPhoto && m.senderUid && !profilePhotoFetchedRef.current.has(m.senderUid)) uids.add(m.senderUid);
+    }
+    for (const c of comments) {
+      if (!c.senderPhoto && c.senderUid && !profilePhotoFetchedRef.current.has(c.senderUid)) uids.add(c.senderUid);
+    }
+    if (uids.size === 0) return;
+    let cancelled = false;
+    (async () => {
+      const results: Record<string, string> = {};
+      await Promise.all([...uids].map(async (uid) => {
+        profilePhotoFetchedRef.current.add(uid);
+        try {
+          const snap = await getDoc(doc(db, 'users', uid));
+          const uDoc = snap.data() as { photoURL?: string; photoUrl?: string } | undefined;
+          const photo = uDoc?.photoURL || uDoc?.photoUrl || '';
+          if (photo) results[uid] = photo;
+        } catch {
+          // Profile not readable: the initials fallback stays for this sender
+        }
+      }));
+      if (!cancelled && Object.keys(results).length > 0) {
+        setProfilePhotos((prev) => ({ ...prev, ...results }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [messages, comments, currentUser?.uid]);
+
+  // Scroll to bottom when messages update (held while a favourite jump settles)
+  useEffect(() => {
+    if (activeGroupId && messagesEndRef.current && !pendingJumpRef.current && Date.now() >= (autoScrollHoldRef.current || 0)) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, activeGroupId]);
+
+  // Jump to a saved favourite message right after the chat opens
+  useEffect(() => {
+    if (!activeGroupId || !pendingJumpRef.current || loadingMessages) return;
+    const target = pendingJumpRef.current;
+    const el = document.getElementById(`buzz-msg-${target}`);
+    if (el) {
+      pendingJumpRef.current = null;
+      setHighlightedMessageId(target);
+      // Anchor instantly, then re-anchor as images/layout settle so the target stays centred
+      const anchor = () => el.scrollIntoView({ behavior: 'auto', block: 'center' });
+      anchor();
+      setTimeout(anchor, 400);
+      setTimeout(anchor, 1000);
+      window.setTimeout(() => setHighlightedMessageId(null), 3000);
+      // Hold auto-scroll-to-bottom while the jump settles
+      autoScrollHoldRef.current = Date.now() + 3600;
+    } else if (messageLimit < 500) {
+      // Not inside the loaded window: widen the history window and try again
+      setMessageLimit((l) => Math.min(500, l * 4));
+    } else {
+      pendingJumpRef.current = null;
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    }
+  }, [messages, activeGroupId, messageLimit, loadingMessages]);
 
   // Handle typing debounce
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -316,6 +513,18 @@ export default function StudentBuzz({
       return;
     }
 
+    // Membership gate: only joined members can chat in a group
+    if (
+      activeGroup &&
+      !activeGroup.isPersonal &&
+      activeGroup.category !== 'Personal' &&
+      !effectiveIsAdmin &&
+      !(activeGroup.members && currentUser.uid && activeGroup.members[currentUser.uid])
+    ) {
+      setUploadError('Join this group before sending messages.');
+      return;
+    }
+
     try {
       setSendingMessage(true);
       setUploadError(null);
@@ -348,7 +557,7 @@ export default function StudentBuzz({
         senderUid: currentUser.uid,
         senderName: userProfile?.fullName || currentUser.displayName || 'Student',
         senderEmail: currentUser.email || '',
-        senderPhoto: userProfile?.photoUrl || currentUser.photoURL || undefined,
+        senderPhoto: userProfile?.photoURL || currentUser.photoURL || undefined,
         isAdmin: effectiveIsAdmin,
         text: cleanText,
         mediaUrl: uploadedMediaUrl,
@@ -359,6 +568,21 @@ export default function StudentBuzz({
           text: replyingTo.text
         } : undefined
       });
+
+      // Notify the group's other members (in-app + push) through the dispatcher
+      try {
+        const memberUids = activeGroup?.members ? Object.keys(activeGroup.members).filter((u: string) => u !== currentUser.uid) : [];
+        if (memberUids.length) {
+          await dispatchNotification({
+            userIds: memberUids,
+            title: `${userProfile?.fullName || currentUser.displayName || 'Someone'} posted in ${activeGroup?.name || 'your group'}`,
+            message: (cleanText || 'Sent an attachment').slice(0, 140),
+            type: 'buzz_reply',
+            triggeredBy: 'Buzz',
+            url: '/dashboard'
+          });
+        }
+      } catch { /* notification is best-effort */ }
 
       // Reset input & typing state
       setMessageText('');
@@ -376,6 +600,128 @@ export default function StudentBuzz({
     }
   };
 
+  // Comment image selection (images only, no videos)
+  const handleCommentFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Comments support images only.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Image exceeds the 10MB limit.');
+      return;
+    }
+    setCommentFile(file);
+    setCommentPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const clearCommentImage = () => {
+    setCommentFile(null);
+    if (commentPreviewUrl) {
+      URL.revokeObjectURL(commentPreviewUrl);
+      setCommentPreviewUrl(null);
+    }
+    if (commentFileInputRef.current) {
+      commentFileInputRef.current.value = '';
+    }
+  };
+
+  const handleSendComment = async () => {
+    if (!commentsMessage || !activeGroupId) return;
+    if (!currentUser) {
+      onLoginRequest();
+      return;
+    }
+    const cleanText = commentText.trim();
+    if (!cleanText && !commentFile) return;
+    try {
+      setSendingComment(true);
+      let commentImageUrl: string | undefined = undefined;
+      if (commentFile) {
+        const uploadRes = await uploadToCloudinary(commentFile, 'ciya/buzz_chat', undefined, currentUser.uid);
+        if (uploadRes && uploadRes.url) {
+          commentImageUrl = uploadRes.url;
+        } else {
+          throw new Error('Image upload returned an empty URL.');
+        }
+      }
+      await sendMessageComment(activeGroupId, commentsMessage.id, {
+        senderUid: currentUser.uid,
+        senderName: userProfile?.fullName || currentUser.displayName || 'Student',
+        senderEmail: currentUser.email || '',
+        senderPhoto: userProfile?.photoURL || currentUser.photoURL || undefined,
+        isAdmin: effectiveIsAdmin,
+        text: cleanText,
+        imageUrl: commentImageUrl
+      });
+      if ((commentsMessage as any).senderUid && (commentsMessage as any).senderUid !== currentUser.uid) {
+        void dispatchNotification({
+          userIds: [(commentsMessage as any).senderUid],
+          title: `${userProfile?.fullName || currentUser.displayName || 'Someone'} replied to your post`,
+          message: (cleanText || 'Sent an attachment').slice(0, 140),
+          type: 'buzz_reply',
+          triggeredBy: 'Buzz',
+          url: '/dashboard'
+        });
+      }
+      setCommentText('');
+      clearCommentImage();
+    } catch (err: any) {
+      console.error('Failed to post comment:', err);
+      showToast(err.message || 'Failed to post comment. Please check connection.');
+    } finally {
+      setSendingComment(false);
+    }
+  };
+
+  // Comment reactions (emoji saved under the comment; any signed-in user may react)
+  const handleCommentReaction = async (comment: BuzzComment, emoji: string) => {
+    const uid = currentUser?.uid;
+    if (!uid || !activeGroupId || !commentsMessage) return;
+    const current = comment.reactions?.[uid] || null;
+    try {
+      await updateCommentReaction(activeGroupId, commentsMessage.id, comment.id, uid, current === emoji ? null : emoji);
+      setSelectedCommentId(null);
+    } catch (err: any) {
+      console.error('Failed to react to comment:', err);
+      showToast(err.message || 'Failed to react. Please check connection.');
+    }
+  };
+
+  const handleCopyComment = async (c: BuzzComment) => {
+    try {
+      await navigator.clipboard.writeText(c.text || '');
+      showToast('Copied to clipboard!');
+    } catch {
+      showToast('Failed to copy.');
+    }
+    setSelectedCommentId(null);
+  };
+
+  const handleDeleteComment = async () => {
+    if (!showCommentDeleteConfirm || !activeGroupId || !commentsMessage) return;
+    try {
+      await deleteMessageComment(activeGroupId, commentsMessage.id, showCommentDeleteConfirm);
+      showToast('Comment deleted');
+    } catch (err: any) {
+      console.error('Failed to delete comment:', err);
+      showToast(err.message || 'Failed to delete comment. Please check connection.');
+    }
+    setShowCommentDeleteConfirm(null);
+  };
+
+  const handleCopyMessage = async (msg: BuzzMessage) => {
+    try {
+      await navigator.clipboard.writeText(msg.text || '');
+      showToast('Copied to clipboard!');
+    } catch {
+      showToast('Could not copy. Please try again.');
+    }
+    setMessageActionMenuId(null);
+    setSelectedMessageId(null);
+  };
+
   const handleReaction = async (messageId: string, emoji: string, currentEmoji?: string | null) => {
     if (!activeGroupId) return;
     if (!currentUser) {
@@ -390,7 +736,7 @@ export default function StudentBuzz({
   };
 
   const handleDeleteMessage = async (messageId: string) => {
-    if (!activeGroupId || !window.confirm('Delete this message?')) return;
+    if (!activeGroupId) return;
     try {
       await deleteBuzzMessage(activeGroupId, messageId);
     } catch (e) {
@@ -413,19 +759,31 @@ export default function StudentBuzz({
 
   const handleForwardMessage = async (targetGroupId: string) => {
     if (!forwardingMessage) return;
+    // Membership gate: only joined members can forward into a group
+    const targetGroup = groups.find((g) => g.id === targetGroupId);
+    if (
+      targetGroup &&
+      !targetGroup.isPersonal &&
+      targetGroup.category !== 'Personal' &&
+      !effectiveIsAdmin &&
+      !(targetGroup.members && currentUser?.uid && targetGroup.members[currentUser.uid])
+    ) {
+      showCiyaToast('Join that group first to forward messages into it.');
+      return;
+    }
     try {
       await sendBuzzMessage(targetGroupId, {
         senderUid: currentUser.uid,
         senderName: userProfile?.fullName || currentUser.displayName || 'Student',
         senderEmail: currentUser.email || '',
-        senderPhoto: userProfile?.photoUrl || currentUser.photoURL || undefined,
+        senderPhoto: userProfile?.photoURL || currentUser.photoURL || undefined,
         isAdmin: effectiveIsAdmin,
         text: forwardingMessage.text,
         mediaUrl: forwardingMessage.mediaUrl,
         mediaType: forwardingMessage.mediaType
       });
       setForwardingMessage(null);
-      alert('Message forwarded!');
+      showCiyaToast('Message forwarded!');
     } catch (e) {
       console.error('Failed to forward message:', e);
     }
@@ -434,6 +792,67 @@ export default function StudentBuzz({
   const activeGroup = groups.find((g) => g.id === activeGroupId);
   const isStarredCategory = selectedCategory === 'Favourite';
   const canSendMessages = !isStarredCategory && (effectiveIsAdmin || activeGroup?.allowStudentsChat !== false);
+  // Posting cooldown: non-admins must wait between posts (minutes set by admin per group)
+  const groupCooldownSeconds = activeGroup?.postCooldownSeconds || 0;
+  const cooldownSeconds = !isStarredCategory && !effectiveIsAdmin && groupCooldownSeconds > 0 ? groupCooldownSeconds : 0;
+  const lastOwnPostTs = useMemo(() => {
+    if (!cooldownSeconds || !currentUser?.uid) return 0;
+    let t = 0;
+    for (const m of messages) {
+      if (m.senderUid === currentUser.uid && m.timestamp > t) t = m.timestamp;
+    }
+    return t;
+  }, [messages, currentUser?.uid, cooldownSeconds]);
+  const [cooldownTick, setCooldownTick] = useState(Date.now());
+  useEffect(() => {
+    if (!cooldownSeconds) return;
+    const iv = setInterval(() => setCooldownTick(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [cooldownSeconds, activeGroupId]);
+  const cooldownRemaining = cooldownSeconds && lastOwnPostTs
+    ? Math.max(0, Math.ceil((lastOwnPostTs + cooldownSeconds * 1000 - cooldownTick) / 1000))
+    : 0;
+
+  // Personal ("You") rooms show the user's own uploaded profile photo, never a placeholder image
+  const personalPhoto = userProfile?.photoURL || currentUser?.photoURL || '';
+  const personalInitials = (userProfile?.fullName || currentUser?.displayName || 'S')
+    .trim().split(/\s+/).map(w => w.charAt(0)).slice(0, 2).join('').toUpperCase() || 'S';
+  const isPersonalRoom = !!(activeGroup && (activeGroup.isPersonal || activeGroup.category === 'Personal'));
+  const groupAvatarSrc = (g: { imageUrl?: string; isPersonal?: boolean; category?: string } | null | undefined) =>
+    g && (g.isPersonal || g.category === 'Personal') && personalPhoto ? personalPhoto : g?.imageUrl;
+
+  // Group membership gate: students must join a group before seeing its content
+  const activeUid = currentUser?.uid || '';
+  const activeIsPersonal = !!activeGroup && (activeGroup.isPersonal || activeGroup.category === 'Personal');
+  const activeIsMember = !activeGroup ? false : (
+    activeIsPersonal ||
+    effectiveIsAdmin ||
+    !!(activeGroup.members && activeGroup.members[activeUid])
+  );
+  const activeNeedsJoin = !!activeGroup && !activeIsPersonal && !activeIsMember;
+  const activeProLocked = !!activeGroup?.isProOnly && userProfile?.membership !== 'pro' && !effectiveIsAdmin;
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [joiningGroup, setJoiningGroup] = useState(false);
+
+
+  const handleEnterGroup = async () => {
+    if (!activeGroupId) return;
+    if (!activeUid) {
+      onLoginRequest();
+      return;
+    }
+    try {
+      setJoiningGroup(true);
+      await joinBuzzGroup(activeGroupId, activeUid);
+      setShowRulesModal(false);
+      showCiyaToast(`Welcome to ${activeGroup?.name || 'the group'}! You are now a member.`);
+    } catch (e) {
+      console.error('Failed to join group:', e);
+      showCiyaToast('Could not join the group. Please check your connection and try again.');
+    } finally {
+      setJoiningGroup(false);
+    }
+  };
 
   // Filter groups
   const filteredGroups = groups.filter((g) => {
@@ -464,6 +883,7 @@ export default function StudentBuzz({
 
   // Mobile Long Press Logic
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
+  const longPressFiredRef = useRef(false);
 
   // Force Cloudinary to trigger a direct download instead of opening in a new tab
   const handleDownloadMedia = async (url: string, fileName?: string) => {
@@ -511,6 +931,7 @@ export default function StudentBuzz({
 
   const handleTouchStart = (msgId: string) => {
     longPressTimer.current = setTimeout(() => {
+      longPressFiredRef.current = true;
       setSelectedMessageId(msgId);
       setMessageActionMenuId(msgId);
       // Trigger a light haptic feedback if possible
@@ -518,6 +939,20 @@ export default function StudentBuzz({
     }, 600); // 600ms for long press
   };
   const handleTouchEnd = () => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+    }
+  };
+
+  // Long-press on a comment opens its action row (same interaction as posts)
+  const startCommentLongPress = (commentId: string) => {
+    longPressTimer.current = setTimeout(() => {
+      longPressFiredRef.current = true;
+      setSelectedCommentId(commentId);
+      if ('vibrate' in navigator) navigator.vibrate(50);
+    }, 600);
+  };
+  const endCommentLongPress = () => {
     if (longPressTimer.current) {
       clearTimeout(longPressTimer.current);
     }
@@ -610,7 +1045,11 @@ export default function StudentBuzz({
                       <div 
                         key={msg.id} 
                         className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-500/50 transition-colors cursor-pointer"
-                        onClick={() => setActiveGroupId(msg.groupId)}
+                        onClick={() => {
+                          pendingJumpRef.current = msg.id;
+                          setShowGroupInfo(false);
+                          setActiveGroupId(msg.groupId);
+                        }}
                       >
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-2">
@@ -666,8 +1105,10 @@ export default function StudentBuzz({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {filteredGroups.map((group) => {
                 const isAnnouncementsOnly = group.allowStudentsChat === false;
-                const isPersonal = group.category === 'Personal';
+                const isPersonal = group.isPersonal || group.category === 'Personal';
                 const isRestrictedPro = group.isProOnly && userProfile?.membership !== 'pro' && !effectiveIsAdmin;
+                const joinedCount = group.members ? Object.keys(group.members).length : (group.membersCount || 0);
+                const isMember = isPersonal || effectiveIsAdmin || !!(group.members && currentUser?.uid && group.members[currentUser.uid]);
 
                 return (
                   <div
@@ -675,17 +1116,22 @@ export default function StudentBuzz({
                     id={`buzz-group-${group.id}`}
                     onClick={() => {
                       if (isRestrictedPro) {
-                        alert('This group is only open to Pro Members. Please upgrade to join the discussion!');
+                        showCiyaToast('This group is only open to Pro Members. Please upgrade to join the discussion!');
                         return;
                       }
                       setActiveGroupId(group.id);
                     }}
-                    className={`group p-5 rounded-3xl border transition-all cursor-pointer shadow-xs hover:shadow-md flex flex-col gap-4 text-left relative overflow-hidden ${
-                      isPersonal 
-                        ? 'bg-indigo-50/30 border-indigo-200/80 hover:border-indigo-400' 
+                    className={`group p-5 rounded-3xl border transition-all cursor-pointer shadow-xs hover:shadow-lg flex flex-col gap-3.5 text-left relative overflow-hidden ${
+                      isPersonal
+                        ? 'bg-gradient-to-br from-indigo-50/70 via-white to-indigo-100/40 border-indigo-200/70 hover:border-indigo-400'
                         : 'bg-white hover:bg-emerald-50/10 border-slate-200/80 hover:border-emerald-500/50'
                     } ${isRestrictedPro ? 'opacity-75' : ''}`}
                   >
+                    {/* Accent ribbon */}
+                    {!isPersonal && (
+                      <div className={`absolute top-0 inset-x-0 h-1 ${isMember ? 'bg-gradient-to-r from-emerald-500 to-teal-400' : 'bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200'}`} />
+                    )}
+
                     {/* Restricted Overlay */}
                     {isRestrictedPro && (
                       <div className="absolute inset-0 z-10 bg-slate-900/10 backdrop-blur-[1px] flex items-center justify-center">
@@ -696,18 +1142,18 @@ export default function StudentBuzz({
                     )}
 
                     <div className="flex items-start gap-4">
-                      {/* Avatar & Badges Column */}
+                      {/* Avatar & Badge Column */}
                       <div className="flex flex-col items-center gap-2 shrink-0">
-                        <div className={`w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform duration-300 ${isPersonal ? 'bg-indigo-100/50 text-indigo-600' : 'bg-slate-100 border border-slate-200 text-slate-300'}`}>
-                          {group.imageUrl ? (
+                        <div className={`w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform duration-300 ${isPersonal ? 'bg-indigo-100/60 text-indigo-600' : 'bg-slate-100 border border-slate-200 text-slate-300'}`}>
+                          {groupAvatarSrc(group) ? (
                             <img
-                              src={group.imageUrl}
+                              src={groupAvatarSrc(group)}
                               alt={group.name}
                               className="w-full h-full object-cover"
                               referrerPolicy="no-referrer"
                             />
                           ) : isPersonal ? (
-                            <UserIcon className="w-6 h-6" />
+                            <span className="text-sm font-black text-indigo-600 tracking-wide">{personalInitials}</span>
                           ) : (
                             <Users className="w-6 h-6" />
                           )}
@@ -722,9 +1168,13 @@ export default function StudentBuzz({
                             <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-100">
                               Broadcast
                             </span>
+                          ) : isMember ? (
+                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center gap-0.5">
+                              <BadgeCheck className="w-2.5 h-2.5" /> Joined
+                            </span>
                           ) : (
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100">
-                              Open Chat
+                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-slate-50 text-slate-500 border border-slate-200">
+                              Not joined
                             </span>
                           )}
                         </div>
@@ -738,12 +1188,25 @@ export default function StudentBuzz({
                           <p className="text-xs text-slate-500 line-clamp-1 font-medium leading-relaxed">
                             {group.lastMessage || group.description || 'No recent activity.'}
                           </p>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-slate-100 text-slate-600">{group.category}</span>
+                            {!isPersonal && (
+                              <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                <Users className="w-2.5 h-2.5" /> {joinedCount} member{joinedCount === 1 ? '' : 's'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-end pt-2 border-t border-slate-50">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${isPersonal ? 'bg-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white' : 'bg-slate-50 text-slate-400 group-hover:bg-emerald-600 group-hover:text-white'}`}>
+                      {!isPersonal && !isMember && (
+                        <span className="mr-auto text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full flex items-center gap-1">
+                          <UserPlus className="w-3 h-3" /> Join to enter
+                        </span>
+                      )}
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${isPersonal ? 'bg-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white' : isMember ? 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-slate-50 text-slate-400 group-hover:bg-emerald-600 group-hover:text-white'}`}>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </div>
                     </div>
@@ -753,85 +1216,326 @@ export default function StudentBuzz({
             </div>
           )}
         </div>
-      ) : (
-        /* View 2: Active Group Live Chat */
+      ) : activeNeedsJoin ? (
+        /* View 2a: Group Preview — students must join before seeing the conversation */
         <div className="fixed inset-0 z-50 flex flex-col bg-white overflow-hidden">
-          {/* Chat Room Top Bar (Fixed) */}
-          <div className="p-5 sm:p-7 border-b border-slate-100 bg-white/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0 relative z-20 shadow-sm">
-            <div className="flex items-center gap-5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setActiveGroupId(null)}
-                className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                title="Back to all groups"
-              >
-                <ArrowLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="flex flex-col items-center gap-1.5 shrink-0">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shadow-sm">
-                  {activeGroup?.imageUrl ? (
-                    <img
-                      src={activeGroup.imageUrl}
-                      alt={activeGroup.name}
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <Users className="w-5 h-5 text-slate-400" />
-                  )}
-                </div>
-                <div className="flex flex-col items-center gap-1">
-                  {activeGroup?.category === 'Personal' ? (
-                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200/80 whitespace-nowrap">
-                      Private
-                    </span>
-                  ) : activeGroup?.allowStudentsChat === false ? (
-                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 flex items-center gap-1 whitespace-nowrap">
-                      <Lock className="w-2 h-2 text-amber-600" /> Broadcast
-                    </span>
-                  ) : (
-                    <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80 flex items-center gap-1 whitespace-nowrap">
-                      <span className="w-1 h-1 rounded-full bg-emerald-500" /> Open Chat
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-black text-slate-900 truncate tracking-tight">
-                  {activeGroup?.name || 'Study Room'}
-                </h3>
-
-                {/* Realtime Subtitle: Typing indicator */}
-                <div className="text-xs font-semibold truncate leading-tight mt-0.5">
-                  {typingUsers.length > 0 ? (
-                    <span className="text-emerald-600 font-black flex items-center gap-1.5 animate-pulse">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      {typingUsers.join(', ')} typing...
-                    </span>
-                  ) : (
-                    <span className="text-slate-500">
-                      {activeGroup?.description || 'Collaborative study space'}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="shrink-0 flex items-center gap-2">
+          {/* Top Bar */}
+          <div className="p-4 sm:p-6 border-b border-slate-100 bg-white/95 backdrop-blur-md flex items-center gap-4 shrink-0 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setActiveGroupId(null)}
+              className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              title="Back to all groups"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[3]" />
+            </button>
+            <div className="min-w-0">
+              <div className="text-[10px] font-black uppercase tracking-widest text-emerald-600">Group Info</div>
+              <div className="text-xs font-bold text-slate-500 truncate">Join this group to see the conversation</div>
             </div>
           </div>
 
+          {/* Scrollable Details */}
+          <div className="flex-1 overflow-y-auto">
+            <div className="relative h-44 sm:h-60 w-full bg-slate-100 overflow-hidden shrink-0">
+              {groupAvatarSrc(activeGroup) ? (
+                <img
+                  src={groupAvatarSrc(activeGroup)}
+                  alt={activeGroup.name}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-emerald-500/15 via-white to-indigo-500/15 flex items-center justify-center">
+                  <Users className="w-14 h-14 text-slate-300" />
+                </div>
+              )}
+              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white/95 to-transparent" />
+            </div>
+
+            <div className="px-5 sm:px-8 pb-8 space-y-5">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-700 border border-slate-200">{activeGroup?.category || 'Group'}</span>
+                  {activeGroup?.allowStudentsChat === false && (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" /> Broadcast only
+                    </span>
+                  )}
+                  {activeGroup?.isProOnly && (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1">
+                      <Shield className="w-2.5 h-2.5" /> Pro members
+                    </span>
+                  )}
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                    <Users className="w-2.5 h-2.5" /> {activeGroup?.members ? Object.keys(activeGroup.members).length : (activeGroup?.membersCount || 0)} joined
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{activeGroup?.name || 'Study Group'}</h2>
+                <p className="text-sm text-slate-600 font-medium leading-relaxed">{activeGroup?.description || 'No description yet.'}</p>
+              </div>
+
+              {/* Rules preview */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-500">
+                  <ListChecks className="w-3.5 h-3.5 text-emerald-600" /> Group Rules
+                </div>
+                <p className="mt-2 text-xs sm:text-sm font-medium text-slate-600 whitespace-pre-wrap leading-relaxed line-clamp-4">{activeGroup?.rules || DEFAULT_GROUP_RULES}</p>
+                <p className="mt-2 text-[11px] font-bold text-emerald-700">Tap Join Group below to read the full rules and enter.</p>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 flex items-start gap-3">
+                <UserPlus className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                <p className="text-xs font-medium text-emerald-900 leading-relaxed">You must join this group before you can view its conversation or send messages. Tap Join Group to get started.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sticky Join Button */}
+          <div className="shrink-0 p-4 sm:p-6 border-t border-slate-100 bg-white/95 backdrop-blur-md">
+            {activeProLocked ? (
+              <button
+                type="button"
+                onClick={() => showCiyaToast('This group is only open to Pro Members. Please upgrade to join the discussion!')}
+                className="w-full py-4 rounded-2xl bg-slate-100 border border-slate-200 text-slate-500 font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Lock className="w-4 h-4" /> Pro Members Only
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(true)}
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-700 hover:to-teal-600 text-white font-black text-sm tracking-wide shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99]"
+              >
+                <UserPlus className="w-4 h-4" /> Join Group
+              </button>
+            )}
+          </div>
+
+          {/* Rules & Regulations Popup */}
+          {showRulesModal && (
+            <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm">
+              <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200">
+                <div className="p-5 bg-gradient-to-r from-emerald-600 to-teal-500 text-white flex items-center gap-3 shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                    <ListChecks className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black tracking-tight">Group Rules & Regulations</h3>
+                    <p className="text-[11px] font-medium text-emerald-100 truncate">{activeGroup?.name}</p>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 whitespace-pre-wrap leading-relaxed">{activeGroup?.rules || DEFAULT_GROUP_RULES}</p>
+                  <p className="text-[11px] italic text-slate-400 leading-relaxed">By tapping Enter you agree to follow the rules and regulations of this group.</p>
+                </div>
+                <div className="p-4 border-t border-slate-100 flex items-center gap-2 shrink-0 bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setShowRulesModal(false)}
+                    className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleEnterGroup}
+                    disabled={joiningGroup}
+                    className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {joiningGroup ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Enter
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* View 2: Active Group Live Chat */
+        <div className="fixed inset-0 z-50 flex flex-col bg-white overflow-hidden">
+          {/* Chat Room Top Bar (Fixed, unique dark style) */}
+          <div className="p-3 sm:p-4 bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 border-b border-emerald-900/50 flex items-center gap-3 shrink-0 relative z-20 shadow-lg">
+            <button
+              type="button"
+              onClick={() => { setActiveGroupId(null); setShowGroupInfo(false); }}
+              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              title="Back to all groups"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[3]" />
+            </button>
+
+            <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 overflow-hidden flex items-center justify-center shrink-0">
+              {groupAvatarSrc(activeGroup) ? (
+                <img
+                  src={groupAvatarSrc(activeGroup)}
+                  alt={activeGroup.name}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : isPersonalRoom ? (
+                <span className="text-sm font-black text-white/90 tracking-wide">{personalInitials}</span>
+              ) : (
+                <Users className="w-5 h-5 text-white/50" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="text-base sm:text-lg font-black text-white leading-tight tracking-tight line-clamp-2 break-words">
+                  {activeGroup?.name || 'Study Room'}
+                </h3>
+              </div>
+
+              {/* Realtime Subtitle: Typing indicator */}
+              <div className="text-xs font-semibold truncate leading-tight mt-0.5">
+                {typingUsers.length > 0 ? (
+                  <span className="text-emerald-300 font-black flex items-center gap-1.5 animate-pulse">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    {typingUsers.join(', ')} typing...
+                  </span>
+                ) : (
+                  <span className="text-slate-300">
+                    {activeGroup?.category === 'Personal' ? 'Private space' : 'Group chat'}
+                  </span>
+                )}
+              </div>
+
+              {/* Status tag: sits at the bottom of the header */}
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {activeGroup?.category === 'Personal' ? (
+                  <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-300/30 whitespace-nowrap shrink-0">
+                    Private
+                  </span>
+                ) : activeGroup?.allowStudentsChat === false ? (
+                  <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-amber-500/20 text-amber-200 border border-amber-300/30 flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <Lock className="w-2 h-2" /> Broadcast
+                  </span>
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-emerald-400/15 text-emerald-200 border border-emerald-300/30 flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <BadgeCheck className="w-2.5 h-2.5" /> Joined
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Group info: tap to splash the group's details */}
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setShowGroupInfo((v) => !v); }}
+              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              title="Group info"
+            >
+              <Info className="w-[18px] h-[18px]" />
+            </button>
+
+            <AnimatePresence>
+              {showGroupInfo && (
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                    className="fixed inset-0 z-40 bg-slate-950/70"
+                    onClick={() => setShowGroupInfo(false)}
+                  />
+                  <motion.div
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0, transition: { type: 'spring', damping: 30, stiffness: 640, mass: 0.9 } }}
+                    exit={{ y: '100%', transition: { duration: 0.18, ease: 'easeIn' } }}
+                    className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-[32px] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] border-t border-slate-200/90 flex flex-col max-h-[72dvh] overflow-hidden select-none"
+                  >
+                    <div className="p-4 pb-3 border-b border-slate-100 shrink-0 bg-white">
+                      <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-3" />
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 overflow-hidden flex items-center justify-center shrink-0">
+                            {groupAvatarSrc(activeGroup) ? (
+                              <img src={groupAvatarSrc(activeGroup)} alt={activeGroup.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                            ) : isPersonalRoom ? (
+                              <span className="text-sm font-black text-emerald-600 tracking-wide">{personalInitials}</span>
+                            ) : (
+                              <Users className="w-5 h-5 text-emerald-600" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-base font-black text-slate-900 tracking-tight leading-tight break-words">{activeGroup?.name || 'Study Room'}</h3>
+                            <p className="text-[11px] text-slate-500 font-semibold">
+                              {activeGroup?.category === 'Personal'
+                                ? 'Private space'
+                                : `${activeGroup?.allowStudentsChat === false ? 'Broadcast group' : 'Study group'} · ${activeGroup?.members ? Object.keys(activeGroup.members).length : (activeGroup?.membersCount || 0)} members`}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowGroupInfo(false)}
+                          className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center border-0 cursor-pointer transition-colors shrink-0"
+                          aria-label="Close group info"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">About this group</p>
+                      <p className="text-sm font-medium text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+                        {activeGroup?.description?.trim() ? activeGroup.description : 'No description for this group yet.'}
+                      </p>
+
+                      {/* Chat wallpaper picker */}
+                      <div className="border-t border-slate-100 pt-3">
+                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400 mb-2">
+                          Chat wallpaper
+                        </p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {BUZZ_WALLPAPERS.map((wp) => {
+                            const active = buzzWallpaper === wp.key;
+                            return (
+                              <button
+                                key={wp.key}
+                                type="button"
+                                onClick={() => changeBuzzWallpaper(wp.key)}
+                                className={`rounded-xl p-1 border-2 transition-all cursor-pointer flex flex-col items-center gap-1 bg-transparent ${
+                                  active ? 'border-emerald-500 shadow-md shadow-emerald-500/20' : 'border-transparent hover:border-emerald-300'
+                                }`}
+                              >
+                                <span
+                                  className={`relative w-12 h-12 rounded-full block overflow-hidden ${wp.preview}`}
+                                  style={wp.pattern}
+                                >
+                                  {active && (
+                                    <span className="absolute inset-0 flex items-center justify-center">
+                                      <span className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg">
+                                        <Check className="w-3.5 h-3.5" />
+                                      </span>
+                                    </span>
+                                  )}
+                                </span>
+                                <span className={`text-[10px] font-bold ${active ? 'text-emerald-600' : 'text-slate-500'}`}>{wp.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+
           {/* Messages Stream Container */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-white relative">
+          <div
+            className={`flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 relative ${activeWallpaper.chat}`}
+            style={activeWallpaper.pattern}
+          >
             {loadingMessages ? (
               <div className="py-12 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
                 <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
                 <span className="text-xs font-medium">Loading messages...</span>
               </div>
             ) : messages.length === 0 ? (
-              <div className="py-16 text-center text-slate-500 space-y-1.5">
+              <div className={`py-16 text-center space-y-1.5 ${isDarkBuzzWallpaper ? 'text-slate-300' : 'text-slate-500'}`}>
                 <MessageSquare className="w-8 h-8 mx-auto text-slate-300" />
                 <div className="font-bold text-slate-700 text-sm">No messages yet</div>
                 <p className="text-xs text-slate-400">
@@ -841,7 +1545,8 @@ export default function StudentBuzz({
                 </p>
               </div>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, idx) => {
+                  const showDateDivider = idx === 0 || !sameCalendarDay(messages[idx - 1].timestamp, msg.timestamp);
                 const isMe = currentUser?.uid && msg.senderUid === currentUser.uid;
                 const isStarred = !!msg.starredBy?.[currentUser?.uid || ''];
                 const myReaction = currentUser?.uid ? msg.user_reactions?.[currentUser.uid] : null;
@@ -855,20 +1560,31 @@ export default function StudentBuzz({
                 }
 
                 return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group/msg relative`}
-                  >
+                  <React.Fragment key={msg.id}>
+                    {showDateDivider && (
+                      <div className="flex justify-center py-1">
+                        <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-wide shadow-xs">
+                          {formatBuzzDateDivider(msg.timestamp)}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      id={`buzz-msg-${msg.id}`}
+                      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group/msg relative ${highlightedMessageId === msg.id ? 'rounded-3xl bg-amber-50/70 ring-2 ring-amber-400/80 transition-all' : ''}`}
+                    >
                     {/* Message Bubble */}
                     <div
                       onClick={() => {
-                        // Only handle click on desktop (md and above)
-                        if (window.innerWidth >= 768) {
-                          if (selectedMessageId === msg.id) {
-                            setSelectedMessageId(null);
-                          } else {
-                            setSelectedMessageId(msg.id);
-                          }
+                        // Ignore the click that fires right after a long-press
+                        if (longPressFiredRef.current) {
+                          longPressFiredRef.current = false;
+                          return;
+                        }
+                        // Tap once to select, tap again to unselect
+                        if (selectedMessageId === msg.id) {
+                          setSelectedMessageId(null);
+                        } else {
+                          setSelectedMessageId(msg.id);
                         }
                       }}
                       onContextMenu={(e) => {
@@ -910,6 +1626,14 @@ export default function StudentBuzz({
                       {/* Sender Info (for other users) */}
                       {!isMe && (
                         <div className="flex items-center gap-1.5 mb-1">
+                          {/* Profile picture beside the name */}
+                          <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-[9px] font-black shrink-0 overflow-hidden">
+                            {(msg.senderPhoto || profilePhotos[msg.senderUid]) ? (
+                              <img src={msg.senderPhoto || profilePhotos[msg.senderUid]} alt={msg.senderName} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                            ) : (
+                              (msg.senderName || 'S').charAt(0).toUpperCase()
+                            )}
+                          </span>
                           <span className="text-xs font-black text-sky-600 truncate">
                             {msg.senderName}
                           </span>
@@ -990,6 +1714,50 @@ export default function StudentBuzz({
                       </div>
                     </div>
 
+                    {/* Comment button with reactions beside it */}
+                    <div className="mt-1 flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCommentsMessage(msg);
+                        }}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-colors cursor-pointer ${
+                          (msg.commentsCount || 0) > 0
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                            : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600'
+                        }`}
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        {(msg.commentsCount || 0) > 0
+                          ? `${msg.commentsCount} comment${msg.commentsCount === 1 ? '' : 's'}`
+                          : 'Comment'}
+                        <ChevronDown className="w-3 h-3" />
+                      </button>
+                      {Object.keys(reactionCounts).length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {Object.entries(reactionCounts).map(([emoji, count]) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleReaction(msg.id, emoji, myReaction);
+                              }}
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] border shadow-2xs hover:bg-slate-50 flex items-center gap-1 cursor-pointer transition-colors ${
+                                myReaction === emoji
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : 'bg-white border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <span>{emoji}</span>
+                              <span className="font-bold">{count}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     {/* Interaction Bar (Directly Under Emojis) */}
                     {selectedMessageId === msg.id && (
                       <div className={`mt-2 flex flex-col gap-2 ${isMe ? 'items-end' : 'items-start'} animate-in fade-in slide-in-from-top-1 duration-200`}>
@@ -1048,6 +1816,21 @@ export default function StudentBuzz({
 
                           <div className="w-px h-6 bg-slate-100" />
 
+                          {/* Copy Icon */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCopyMessage(msg);
+                            }}
+                            className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                          >
+                            <Copy className="w-4 h-4" />
+                            <span className="text-[9px] font-bold uppercase">Copy</span>
+                          </button>
+
+                          <div className="w-px h-6 bg-slate-100" />
+
                           {/* Forward Icon */}
                           <button
                             type="button"
@@ -1084,31 +1867,8 @@ export default function StudentBuzz({
                         </div>
                       </div>
                     )}
-
-                    {/* Simple Reaction Display */}
-                    {Object.keys(reactionCounts).length > 0 && (
-                      <div className={`mt-1.5 flex items-center gap-1 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
-                        {Object.entries(reactionCounts).map(([emoji, count]) => (
-                          <button
-                            key={emoji}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleReaction(msg.id, emoji, myReaction);
-                            }}
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] border shadow-2xs hover:bg-slate-50 flex items-center gap-1 cursor-pointer transition-colors ${
-                              myReaction === emoji 
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700' 
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <span>{emoji}</span>
-                            <span className="font-bold">{count}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
+                    </React.Fragment>
                 );
               })
             )}
@@ -1159,6 +1919,48 @@ export default function StudentBuzz({
             )}
           </AnimatePresence>
 
+          {/* Delete Comment Confirmation Modal (Ciya Admin Style) */}
+          <AnimatePresence>
+            {showCommentDeleteConfirm && (
+              <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                  className="bg-white rounded-[2rem] max-w-sm w-full p-8 shadow-2xl border border-slate-100 text-center space-y-6"
+                >
+                  <div className="w-20 h-20 rounded-3xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto shadow-inner">
+                    <Trash2 className="w-10 h-10 stroke-[1.5]" />
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <h3 className="text-xl font-black text-slate-900 tracking-tight">Delete Comment?</h3>
+                    <p className="text-sm text-slate-500 font-medium">
+                      This action cannot be undone. This comment will be permanently removed from CIYA Buzz.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    <button
+                      onClick={() => {
+                        handleDeleteComment();
+                      }}
+                      className="w-full py-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-sm shadow-lg shadow-rose-600/20 transition-all cursor-pointer"
+                    >
+                      Yes, Delete Permanently
+                    </button>
+                    <button
+                      onClick={() => setShowCommentDeleteConfirm(null)}
+                      className="w-full py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-black text-sm transition-all cursor-pointer"
+                    >
+                      No, Keep It
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
           {/* Interaction UI Layers: Reply / Forwarding */}
           {replyingTo && (
             <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between gap-4 animate-in slide-in-from-bottom-2">
@@ -1196,8 +1998,8 @@ export default function StudentBuzz({
                         className="w-full text-left p-3 hover:bg-slate-50 rounded-2xl flex items-center gap-3 transition-colors cursor-pointer group"
                       >
                         <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                          {g.imageUrl ? (
-                            <img src={g.imageUrl} className="w-full h-full object-cover rounded-xl" />
+                          {groupAvatarSrc(g) ? (
+                            <img src={groupAvatarSrc(g)} className="w-full h-full object-cover rounded-xl" />
                           ) : (
                             <Users className="w-4 h-4 text-slate-400" />
                           )}
@@ -1257,8 +2059,15 @@ export default function StudentBuzz({
                   Announcement mode: only instructors can post here.
                 </span>
               </div>
+            ) : cooldownRemaining > 0 ? (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-center gap-2 text-center">
+                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  You can keep using the comment section to continue the conversation until the cooldown is over.
+                </span>
+              </div>
             ) : (
-              <form onSubmit={handleSendMessage} className="flex items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/90 focus-within:border-emerald-500 focus-within:bg-white transition-all">
+              <form onSubmit={handleSendMessage} className={`flex items-center gap-2 p-1.5 rounded-2xl border transition-all ${isDarkBuzzWallpaper ? 'bg-slate-800/70 border-slate-700 focus-within:border-emerald-500' : 'bg-slate-100/90 border-slate-200/90 focus-within:border-emerald-500 focus-within:bg-white'}`}>
                 {/* File / Photo Upload Button */}
                 <input
                   type="file"
@@ -1345,6 +2154,272 @@ export default function StudentBuzz({
           </div>
         </div>
       )}
+      {/* Message Comments Panel */}
+      {commentsMessage && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm"
+          onClick={() => setCommentsMessage(null)}
+        >
+          <div
+            className={`${isDarkBuzzWallpaper ? 'bg-slate-950' : 'bg-white'} rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg h-[82dvh] sm:h-[75dvh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className={`p-4 border-b ${isDarkBuzzWallpaper ? 'border-slate-800 bg-slate-950' : 'border-slate-100 bg-white'} flex items-center justify-between gap-3 shrink-0`}>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-4.5 h-4.5 w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className={`text-sm font-black tracking-tight ${isDarkBuzzWallpaper ? 'text-white' : 'text-slate-900'}`}>
+                    Comments {(comments.length > 0) && <span className="text-emerald-600">({comments.length})</span>}
+                  </h3>
+                  <p className="text-[11px] font-medium text-slate-500 truncate">
+                    On {commentsMessage.senderName}'s post
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommentsMessage(null)}
+                className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 border-0 ${isDarkBuzzWallpaper ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Comments List */}
+            <div className={`flex-1 overflow-y-auto p-4 space-y-4 relative ${activeWallpaper.chat}`}
+              style={activeWallpaper.pattern}>
+              {loadingComments ? (
+                <div className="py-12 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+                  <span className="text-xs font-medium">Loading comments...</span>
+                </div>
+              ) : comments.length === 0 ? (
+                <div className="py-12 text-center text-slate-500 space-y-1.5">
+                  <MessageCircle className="w-8 h-8 mx-auto text-slate-300" />
+                  <div className={`font-bold text-sm ${isDarkBuzzWallpaper ? 'text-slate-200' : 'text-slate-700'}`}>No comments yet</div>
+                  <p className="text-xs text-slate-400">Be the first to comment on this post.</p>
+                </div>
+              ) : (
+                comments.map((c) => {
+                  const isMyComment = !!currentUser?.uid && c.senderUid === currentUser.uid;
+                  const myCommentReaction = currentUser?.uid ? c.reactions?.[currentUser.uid] : null;
+
+                  // Group comment reactions by emoji and count them
+                  const commentReactionCounts: Record<string, number> = {};
+                  if (c.reactions) {
+                    Object.values(c.reactions).forEach((emoji) => {
+                      commentReactionCounts[emoji] = (commentReactionCounts[emoji] || 0) + 1;
+                    });
+                  }
+
+                  return (
+                    <div key={c.id} className={`flex flex-col ${isMyComment ? 'items-end' : 'items-start'}`}>
+                      <div className="max-w-[80%] min-w-0 flex flex-col">
+                        {/* Avatar and name together, on top of the comment */}
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] font-black shrink-0 overflow-hidden">
+                            {(c.senderPhoto || profilePhotos[c.senderUid]) ? (
+                              <img src={c.senderPhoto || profilePhotos[c.senderUid]} alt={c.senderName} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                            ) : (
+                              (c.senderName || 'S').charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <span className={`text-[11px] font-black truncate ${isDarkBuzzWallpaper ? 'text-slate-200' : 'text-slate-800'}`}>{c.senderName}</span>
+                          {c.isAdmin && (
+                            <span className="px-1 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-800 flex items-center gap-0.5">
+                              <Shield className="w-2 h-2" /> Admin
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // Ignore the click that fires right after a long-press
+                            if (longPressFiredRef.current) {
+                              longPressFiredRef.current = false;
+                              return;
+                            }
+                            // Tap once to open actions, tap again to close
+                            setSelectedCommentId(selectedCommentId === c.id ? null : c.id);
+                          }}
+                          onContextMenu={(e) => {
+                            // Prevent the browser menu on mobile so the long-press works
+                            if (window.innerWidth < 768) {
+                              e.preventDefault();
+                              setSelectedCommentId(c.id);
+                              if ('vibrate' in navigator) navigator.vibrate(50);
+                            }
+                          }}
+                          onTouchStart={() => startCommentLongPress(c.id)}
+                          onTouchEnd={endCommentLongPress}
+                          onTouchMove={endCommentLongPress}
+                          className={`px-3 py-2 rounded-2xl text-xs font-medium leading-relaxed inline-block cursor-pointer ${isMyComment ? (isDarkBuzzWallpaper ? 'bg-emerald-600 text-white rounded-tr-xs' : 'bg-slate-900 text-white rounded-tr-xs') : 'bg-white border border-slate-200 text-slate-800 rounded-tl-xs'} ${
+                            selectedCommentId === c.id ? 'ring-2 ring-emerald-500/50' : ''
+                          }`}
+                        >
+                          {c.imageUrl && (
+                            <img
+                              src={c.imageUrl}
+                              alt="Comment image"
+                              className="mb-1.5 rounded-xl max-h-56 w-auto object-cover cursor-pointer"
+                              referrerPolicy="no-referrer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewModalImage(c.imageUrl || null);
+                              }}
+                            />
+                          )}
+                          {c.text && <p className="break-words whitespace-pre-wrap">{c.text}</p>}
+                        </div>
+                        {/* Comment time below the comment */}
+                        <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                          <span className="text-[9px] text-slate-400 shrink-0">
+                            {new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                          {Object.keys(commentReactionCounts).length > 0 && (
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {Object.entries(commentReactionCounts).map(([emoji, count]) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCommentReaction(c, emoji);
+                                  }}
+                                  className={`px-1 py-0.5 rounded-full text-[9px] border shadow-2xs hover:bg-slate-50 flex items-center gap-0.5 cursor-pointer transition-colors ${
+                                    myCommentReaction === emoji
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                      : 'bg-white border-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  <span>{emoji}</span>
+                                  <span className="font-bold">{count}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        {/* Comment actions (tap the comment once) */}
+                        {selectedCommentId === c.id && (
+                          <div className="mt-1.5 flex flex-col gap-1.5 items-start animate-in fade-in slide-in-from-top-1 duration-200">
+                            {/* Emoji Row */}
+                            <div className="flex items-center gap-1 bg-white p-1 rounded-full shadow-lg border border-slate-100">
+                              {['👍', '❤️', '😂', '😮', '😢'].map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCommentReaction(c, emoji);
+                                  }}
+                                  className={`p-1 rounded-full hover:bg-slate-100 text-sm cursor-pointer active:scale-125 transition-transform ${myCommentReaction === emoji ? 'bg-emerald-50 ring-1 ring-emerald-200' : ''}`}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                            </div>
+                            {/* Copy + Delete */}
+                            <div className="flex items-center gap-2 bg-white px-2 py-1 rounded-2xl shadow-lg border border-slate-100">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopyComment(c);
+                                }}
+                                className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span className="text-[9px] font-bold uppercase">Copy</span>
+                              </button>
+                              {isMyComment && (
+                                <>
+                                  <div className="w-px h-5 bg-slate-100" />
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowCommentDeleteConfirm(c.id);
+                                      setSelectedCommentId(null);
+                                    }}
+                                    className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl hover:bg-slate-100 text-rose-600 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span className="text-[9px] font-bold uppercase">Delete</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Comment Composer (images only, no videos) */}
+            <div className={`p-3 border-t ${isDarkBuzzWallpaper ? 'border-slate-800 bg-slate-950' : 'border-slate-100 bg-white'} shrink-0 space-y-2`}>
+              {commentPreviewUrl && (
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                  <img src={commentPreviewUrl} alt="Selected" className="w-10 h-10 rounded-lg object-cover" />
+                  <span className="text-[10px] font-bold text-slate-500 flex-1 truncate">Image attached</span>
+                  <button
+                    type="button"
+                    onClick={clearCommentImage}
+                    className="text-rose-500 hover:text-rose-700 text-xs font-black cursor-pointer bg-transparent border-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSendComment();
+                }}
+                className={`flex items-center gap-2 p-1.5 rounded-2xl border transition-all ${isDarkBuzzWallpaper ? 'bg-slate-800/70 border-slate-700 focus-within:border-emerald-500' : 'bg-slate-100/90 border-slate-200/90 focus-within:border-emerald-500 focus-within:bg-white'}`}
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  ref={commentFileInputRef}
+                  onChange={handleCommentFileSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => commentFileInputRef.current?.click()}
+                  disabled={sendingComment}
+                  className={`p-2 rounded-xl transition-colors cursor-pointer shrink-0 disabled:opacity-50 border-0 bg-transparent ${isDarkBuzzWallpaper ? 'text-slate-400 hover:text-white hover:bg-slate-700/60' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200/60'}`}
+                  title="Attach image"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                </button>
+                <input
+                  type="text"
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Write a comment..."
+                  disabled={sendingComment}
+                  className={`flex-1 bg-transparent border-0 focus:outline-none text-sm font-medium px-1 ${isDarkBuzzWallpaper ? 'text-white placeholder:text-slate-500' : 'text-slate-900 placeholder:text-slate-400'}`}
+                />
+                <button
+                  type="submit"
+                  disabled={sendingComment || (!commentText.trim() && !commentFile)}
+                  className="w-8 h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0 border-0"
+                >
+                  {sendingComment ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 stroke-[2.5]" />}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast Message */}
       <AnimatePresence>
         {toast && (

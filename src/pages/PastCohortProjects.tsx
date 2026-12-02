@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router';
+import { useIntakeRoute } from '../hooks/useIntakeRoute';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
@@ -65,6 +66,7 @@ const NIGERIAN_CREATORS = [
 
 export default function PastCohortProjects() {
   const navigate = useNavigate();
+  const { route: intakeRoute, ready: intakeReady } = useIntakeRoute();
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateItem | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -163,12 +165,10 @@ export default function PastCohortProjects() {
 
   const handleMouseMove = (e: MouseEvent) => {
     if (!isDragging.current) return;
+    // Horizontal rotation only: the sphere never tilts vertically.
     const deltaX = e.clientX - startMouse.current.x;
-    const deltaY = e.clientY - startMouse.current.y;
-    
     const sensitivity = 0.004;
     setRotY(lastRotY.current + deltaX * sensitivity);
-    setRotX(Math.max(-1.4, Math.min(1.4, lastRotX.current - deltaY * sensitivity)));
   };
 
   const handleMouseUp = () => {
@@ -189,16 +189,16 @@ export default function PastCohortProjects() {
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!isDragging.current || e.touches.length === 0) return;
-    if (e.cancelable) {
-      e.preventDefault();
-    }
     const touch = e.touches[0];
     const deltaX = touch.clientX - startMouse.current.x;
     const deltaY = touch.clientY - startMouse.current.y;
-    
+    // A mostly-vertical swipe belongs to the page scroll: never grab it.
+    if (Math.abs(deltaY) > Math.abs(deltaX)) return;
+    if (e.cancelable) {
+      e.preventDefault();
+    }
     const sensitivity = 0.006;
     setRotY(lastRotY.current + deltaX * sensitivity);
-    setRotX(Math.max(-1.4, Math.min(1.4, lastRotX.current - deltaY * sensitivity)));
   };
 
   const handleTouchEnd = () => {
@@ -326,7 +326,9 @@ export default function PastCohortProjects() {
           {/* Strong Action Button */}
           <div className="pt-4">
             <Link
-              to="/waitingonboarding"
+              to={intakeRoute}
+              onClick={(e) => { if (!intakeReady) e.preventDefault(); }}
+              aria-disabled={!intakeReady}
               className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-95 text-slate-950 text-sm font-black uppercase rounded-2xl shadow-lg shadow-amber-950/40 transition-all cursor-pointer border-0"
             >
               Start My 5-Day Journey Now
@@ -361,7 +363,7 @@ export default function PastCohortProjects() {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="relative w-full max-w-[900px] h-[380px] sm:h-[500px] md:h-[620px] lg:h-[720px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-none mt-10 sm:mt-0"
+          className="relative w-full max-w-[900px] h-[380px] sm:h-[500px] md:h-[620px] lg:h-[720px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-pan-y mt-10 sm:mt-0"
         >
           {/* Sphere center ambient lighting */}
           <div className="absolute w-64 h-64 rounded-full bg-teal-400/5 blur-[90px] pointer-events-none" />
@@ -552,7 +554,7 @@ export default function PastCohortProjects() {
                     {/* Actions */}
                     <div className="flex flex-col sm:flex-row gap-3 items-center w-full">
                       <button
-                        onClick={() => navigate('/waitingonboarding')}
+                        onClick={() => { if (intakeReady) navigate(intakeRoute); }}
                         className="w-full sm:flex-1 py-3 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-xl text-xs font-black uppercase transition-all cursor-pointer border-0 shadow-lg shadow-amber-950/20"
                       >
                         I Want to Build Like This

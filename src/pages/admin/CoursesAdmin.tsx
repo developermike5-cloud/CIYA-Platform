@@ -1,15 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import CustomDropdown from '../../components/CustomDropdown';
+import RowActionsDropdown, { actionIcons } from '../../components/admin/RowActionsDropdown';
+import CourseRosterSlideover from '../../components/admin/CourseRosterSlideover';
 import { Course } from '../../types';
 import { Plus, Trash2, Edit3, Eye, Calendar, Sparkles, Film, ArrowRight, Play, CheckCircle, Copy, Download, Upload } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { publishCoursesToServer } from '../../utils/courseServer';
+import { collection, doc, getDocs, getDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { showCiyaToast } from '../../components/CiyaToast';
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string }> = {
   web: { label: "AI Website Class", icon: "🌐", color: "#0d9488", bg: "#ccfbf1" },
   film: { label: "AI Film Studio Class", icon: "🎬", color: "#7c3aed", bg: "#ede9fe" },
   image: { label: "AI Graphics & Image Class", icon: "🎨", color: "#d97706", bg: "#fef3c7" },
 };
+
+function relDate(v: any): string {
+  if (!v) return '-';
+  try {
+    const d = typeof v.toDate === 'function' ? v.toDate() : new Date(v);
+    if (isNaN(d.getTime())) return '-';
+    const diff = Date.now() - d.getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return `${days}d ago`;
+    return d.toLocaleDateString();
+  } catch {
+    return '-';
+  }
+}
 
 function formatFirestoreDate(timestamp: any): string {
   if (!timestamp) return '-';
@@ -42,6 +67,86 @@ function TierBadge({ tier, price }: { tier: string, price?: number }) {
 
 export default function CoursesAdmin() {
   const [courses, setCourses] = useState<Course[]>(() => coursesStore.getStandardCoursesOnly());
+  // Current-cohort students per beginner course, shown inline under each course row.
+  const [cohortStudents, setCohortStudents] = useState<{ activeCohort: string; regOpen: boolean; byCourse: Record<string, any[]> } | null>(null);
+  const [openRosters, setOpenRosters] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [usersSnap, cohortsSnap] = await Promise.all([
+          getDocs(collection(db, 'users')),
+          getDoc(doc(db, 'settings', 'cohorts')),
+        ]);
+        if (!alive) return;
+        const users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const activeCohort = cohortsSnap.exists() ? String((cohortsSnap.data() as any).activeCohort || 'Cohort 1') : 'Cohort 1';
+        const regOpen = cohortsSnap.exists() ? (cohortsSnap.data() as any).onboardingActive === true : false;
+        const all = coursesStore.getCourses();
+        const byCourse: Record<string, any[]> = {};
+        for (const c of courses) {
+          if (!c.id) continue;
+          // An express clone of this course holds the student's progress instead
+          const expressClone = all.find((x) => x.clonedFromId === c.id && x.isCloned && x.durationMode === 'express');
+          // Freshly registered students haven't unlocked yet: match them on the
+          // pathway they picked at registration until they have progress.
+          // Pathway names from the questionnaire (e.g. "Professional Store
+          // Builder") are not course titles, so match the course category the
+          // same way the admin Students page does: portfolio / landing /
+          // e-commerce keywords on both sides.
+          const title = (c.title || '').toLowerCase().trim();
+          const courseMeta = [
+            c.title, (c as any).skillPath, (c as any).category,
+            expressClone?.title, expressClone?.skillPath, expressClone?.category,
+          ].filter(Boolean).join(' ').toLowerCase();
+          const isCoursePortfolio = courseMeta.includes('portfolio');
+          const isCourseLanding = courseMeta.includes('landing') || courseMeta.includes('conversion');
+          const isCourseEcommerce = courseMeta.includes('e-commerce') || courseMeta.includes('ecommerce') || courseMeta.includes('store');
+          const catOf = (sv: string) =>
+            sv.includes('portfolio') ? 'portfolio'
+            : (sv.includes('landing') || sv.includes('conversion') || sv.includes('funnel')) ? 'landing'
+            : (sv.includes('e-commerce') || sv.includes('ecommerce') || sv.includes('store')) ? 'ecommerce'
+            : '';
+          const matchesPath = (u: any) => {
+            const hay = `${String(u.recommendedPath || '')} ${String(u.courseType || '')} ${String(u.pathwaySelection || '')}`.toLowerCase();
+            const exactMatch = !!title && !!hay.trim()
+              && (hay.includes(title) || title.includes(hay.trim()));
+            // The recommended path is the student's ONE assigned beginner pathway.
+            // Interest strings in courseType/pathwaySelection (e.g. "AI Landing Page
+            // Creation" on a Store Builder profile) must not pull the student into a
+            // second course; they are only consulted when the recommended path names
+            // no category at all.
+            const primary = catOf(String(u.recommendedPath || '').toLowerCase());
+            const courseCat = isCoursePortfolio ? 'portfolio' : isCourseLanding ? 'landing' : isCourseEcommerce ? 'ecommerce' : '';
+            if (primary && courseCat) return primary === courseCat || exactMatch;
+            const isProfilePortfolio = hay.includes('portfolio');
+            const isProfileLanding = hay.includes('landing') || hay.includes('conversion') || hay.includes('funnel');
+            const isProfileEcommerce = hay.includes('e-commerce') || hay.includes('ecommerce') || hay.includes('store');
+            const categoryMatch = (isProfilePortfolio && isCoursePortfolio)
+              || (isProfileLanding && isCourseLanding)
+              || (isProfileEcommerce && isCourseEcommerce);
+            return categoryMatch || exactMatch;
+          };
+          byCourse[c.id] = users.filter((u: any) => {
+            if (String(u.cohort || '') !== activeCohort) return false;
+            const p: any = u.progress || {};
+            const reg: string[] = Array.isArray(u.registeredCourses) ? u.registeredCourses : [];
+            return !!p[c.id]
+              || !!(expressClone && p[expressClone.id])
+              || reg.includes(c.id)
+              || !!(expressClone && reg.includes(expressClone.id))
+              || matchesPath(u);
+          });
+        }
+        setCohortStudents({ activeCohort, regOpen, byCourse });
+      } catch (e) {
+        console.error('cohort roster load failed:', e);
+      }
+    })();
+    return () => { alive = false; };
+  }, [courses]);
+  const [cloudPublishStatus, setCloudPublishStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   
   // Filters state
@@ -51,6 +156,7 @@ export default function CoursesAdmin() {
   
   // Custom non-blocking modal dialog states for sandboxed iframes
   const [cloneDialogCourse, setCloneDialogCourse] = useState<Course | null>(null);
+  const [studentsPanelCourse, setStudentsPanelCourse] = useState<Course | null>(null);
   const [cloneDialogName, setCloneDialogName] = useState<string>('');
   const [deleteDialogCourse, setDeleteDialogCourse] = useState<Course | null>(null);
   const [isPerformingAction, setIsPerformingAction] = useState(false);
@@ -208,7 +314,7 @@ export default function CoursesAdmin() {
       setDeleteDialogCourse(null);
     } catch (e) {
       console.error(e);
-      alert('Failed to delete course.');
+      showCiyaToast('Failed to delete course.');
     } finally {
       setIsPerformingAction(false);
     }
@@ -222,10 +328,10 @@ export default function CoursesAdmin() {
     try {
       await coursesStore.cloneCourse(cloneDialogCourse, clonedTitle);
       setCloneDialogCourse(null);
-      alert(`Course cloned successfully! Saved as Draft: "${clonedTitle}".`);
+      showCiyaToast(`Course cloned successfully! Saved as Draft: "${clonedTitle}".`);
     } catch (err: any) {
       console.error("Error cloning course:", err);
-      alert("Failed to clone course. Error: " + err.message);
+      showCiyaToast("Failed to clone course. Error: " + err.message);
     } finally {
       setIsPerformingAction(false);
     }
@@ -335,6 +441,24 @@ export default function CoursesAdmin() {
             Download JSON
           </button>
 
+          {/* Publish live copy to the protected Cloudinary store */}
+          <button
+            onClick={async () => {
+              setCloudPublishStatus('Publishing…');
+              const res = await publishCoursesToServer(coursesStore.getStandardCoursesOnly());
+              setCloudPublishStatus(
+                res.ok
+                  ? `Live on Cloudinary: ${res.published} course(s)`
+                  : `Publish failed: ${res.error || 'unknown error'}`
+              );
+              setTimeout(() => setCloudPublishStatus(null), 8000);
+            }}
+            disabled={cloudPublishStatus === 'Publishing…'}
+            className="px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold rounded-lg transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-indigo-200 disabled:opacity-60"
+          >
+            {cloudPublishStatus || '☁️ Publish to Cloudinary'}
+          </button>
+
           {/* Import JSON Button */}
           <label className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-lg transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-slate-300">
             <Upload className="w-3.5 h-3.5 text-slate-600" />
@@ -386,8 +510,15 @@ export default function CoursesAdmin() {
                 const checks = c.days?.reduce((sum, d) => sum + (d.videos?.filter(v => v.checkType && v.checkType !== 'none').length || 0), 0) || 0;
                 const isPublished = c.status === 'published' || c.publish_status === 'Published';
                 
+                // Inline roster shows live registrations only while the registration toggle is OPEN;
+                // once it is closed the list disappears here and stays reachable via Students & Stats
+                // and each course's Students button.
+                const roster = cohortStudents && cohortStudents.regOpen ? (cohortStudents.byCourse[c.id!] || []) : null;
+                const isRosterOpen = openRosters[c.id!] !== false;
+
                 return (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
+                  <React.Fragment key={c.id}>
+                  <tr className="hover:bg-slate-50/60 transition-colors">
                     <td className="px-5 py-4 whitespace-nowrap">
                       <div className="flex gap-3.5 items-center">
                         <div className="w-10 h-10 rounded-xl bg-slate-50 border flex items-center justify-center text-xl shrink-0 shadow-inner">
@@ -441,73 +572,102 @@ export default function CoursesAdmin() {
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-1.5 text-xs font-bold">
-                        <Link
-                                                  to={`/admin/courses/${c.id}/students`}
-                                                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-all"
+                        <button
+                                                  type="button"
+                                                  onClick={() => setStudentsPanelCourse(c)}
+                                                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer"
                                                   title="View this course's students"
                                                 >
                                                   👥 Students
-                                                </Link>
-                                                  <button
-                          type="button"
-                          onClick={() => handleToggleLock(c.id!, !!c.isLocked)}
-                          className={`px-3 py-1.5 rounded-lg border font-bold text-xs cursor-pointer transition-all ${
-                            c.isLocked
-                              ? 'border-teal-200 bg-teal-50 text-teal-800 font-extrabold'
-                              : 'border-orange-200 bg-orange-50 text-orange-850 font-extrabold'
-                          }`}
-                          title={c.isLocked ? "Click to Unlock this Course" : "Click to Lock this Course"}
-                        >
-                          {c.isLocked ? '🔓 Unlock' : '🔒 Lock'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePublish(c.id!, isPublished)}
-                          className={`px-3 py-1.5 rounded-lg border font-bold text-xs cursor-pointer transition-all ${
-                            isPublished
-                              ? 'border-amber-205 bg-amber-50 text-amber-700'
-                              : 'border-emerald-202 bg-emerald-50 text-emerald-700 font-extrabold'
-                          }`}
-                        >
-                          {isPublished ? 'Unpublish' : 'Publish'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCloneDialogCourse(c);
-                            setCloneDialogName(`${c.title} (Clone)`);
-                          }}
-                          className="px-3 py-1.5 bg-indigo-50 border-2 border-indigo-200 rounded-lg text-indigo-700 font-extrabold hover:bg-indigo-100 transition-all shadow-sm flex items-center gap-1 cursor-pointer"
-                          title="Clone/duplicate this course"
-                        >
-                          <Copy className="w-3.5 h-3.5 shrink-0" />
-                          Clone
-                        </button>
-                        <Link
+                                                </button>
+                                                  <Link
                           to={`/admin/courses/${c.id}`}
                           className="px-3 py-1.5 bg-white border-2 border-slate-300 rounded-lg text-slate-800 font-extrabold hover:bg-slate-50 transition-all shadow-sm"
                         >
                           Edit
                         </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleExportSingle(c)}
-                          className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 hover:border-teal-200 border border-transparent rounded-lg transition-all cursor-pointer"
-                          title="Export single course JSON"
-                        >
-                          <Download className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteDialogCourse(c)}
-                          className="p-1.5 text-red-500 hover:bg-red-50 hover:border-red-200 border border-transparent rounded-lg transition-all cursor-pointer"
-                          title="Click to delete course permanently"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <RowActionsDropdown
+                          label="Actions"
+                          actions={[
+                            {
+                              label: c.isLocked ? 'Unlock course' : 'Lock course',
+                              icon: c.isLocked ? actionIcons.unlock : actionIcons.lock,
+                              onClick: () => handleToggleLock(c.id!, !!c.isLocked),
+                              title: c.isLocked ? 'Unlock this course' : 'Lock this course',
+                            },
+                            {
+                              label: isPublished ? 'Unpublish' : 'Publish',
+                              icon: isPublished ? actionIcons.unpublish : actionIcons.publish,
+                              onClick: () => handleTogglePublish(c.id!, isPublished),
+                            },
+                            {
+                              label: 'Clone course',
+                              icon: actionIcons.clone,
+                              onClick: () => {
+                                setCloneDialogCourse(c);
+                                setCloneDialogName(`${c.title} (Clone)`);
+                              },
+                            },
+                            {
+                              label: 'Export JSON',
+                              icon: actionIcons.export,
+                              onClick: () => handleExportSingle(c),
+                            },
+                            {
+                              label: 'Delete course',
+                              icon: actionIcons.delete,
+                              danger: true,
+                              onClick: () => setDeleteDialogCourse(c),
+                              title: 'Delete this course permanently',
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
+                  {roster !== null && (
+                    <tr className="bg-slate-50/50">
+                      <td colSpan={5} className="px-5 py-3">
+                        <button
+                          type="button"
+                          onClick={() => setOpenRosters((prev) => ({ ...prev, [c.id!]: prev[c.id!] === false ? true : false }))}
+                          className="w-full flex items-center gap-2 text-left group"
+                        >
+                          <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 group-hover:text-slate-600 transition-colors">
+                            {cohortStudents.activeCohort} students &middot; {roster.length} enrolled
+                          </span>
+                          <span className={`ml-auto text-slate-400 text-sm leading-none transition-transform ${isRosterOpen ? 'rotate-180' : ''}`}>&#9662;</span>
+                        </button>
+                        {!isRosterOpen ? null : roster.length === 0 ? (
+                          <div className="text-xs font-semibold text-slate-400 py-1">
+                            No {cohortStudents.activeCohort} students enrolled in this course yet.
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-1.5 mt-2">
+                            {roster.map((u: any) => (
+                              <div key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs font-semibold text-slate-600 bg-white border border-slate-100 rounded-lg px-3 py-2">
+                                <span className="font-black text-slate-800">{u.fullName || u.displayName || 'Student'}</span>
+                                <span className="text-slate-500">{u.email || u.id}</span>
+                                {u.whatsapp ? <span className="text-slate-500">WhatsApp: {u.whatsapp}</span> : null}
+                                {u.gender ? <span className="text-slate-500">{u.gender}</span> : null}
+                                {u.ageRange ? <span className="text-slate-500">{u.ageRange}</span> : null}
+                                {(() => {
+                                  const stuActive = (u as any).tempPasswordActive !== true && (u as any).passwordChangeRequired !== true;
+                                  return (
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stuActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                      {stuActive ? 'Active' : 'Not active'}
+                                    </span>
+                                  );
+                                })()}
+                                <span className="text-slate-400 text-[10px] font-bold ml-auto shrink-0">{relDate(u.createdAt)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
                 );
               })}
             </tbody>
@@ -586,6 +746,12 @@ export default function CoursesAdmin() {
           </div>
         </div>
       )}
+
+      <CourseRosterSlideover
+        open={!!studentsPanelCourse}
+        onClose={() => setStudentsPanelCourse(null)}
+        course={studentsPanelCourse}
+      />
     </div>
   );
 }

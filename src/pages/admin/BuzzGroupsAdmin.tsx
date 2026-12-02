@@ -34,6 +34,7 @@ import {
 import { uploadToCloudinary } from '../../utils/cloudinary';
 import { auth } from '../../firebase';
 import CustomDropdown from '../../components/CustomDropdown';
+import { showCiyaToast } from '../../components/CiyaToast';
 
 export default function BuzzGroupsAdmin() {
   const [groups, setGroups] = useState<BuzzGroup[]>([]);
@@ -52,6 +53,8 @@ export default function BuzzGroupsAdmin() {
   const [allowStudentsChat, setAllowStudentsChat] = useState(true);
   const [isProOnly, setIsProOnly] = useState(false);
   const [isAdminOnly, setIsAdminOnly] = useState(false);
+  const [groupRules, setGroupRules] = useState('');
+  const [cooldownMinutes, setCooldownMinutes] = useState(0);
 
   // Category state
   const [categories, setCategories] = useState<string[]>(DEFAULT_BUZZ_CATEGORIES);
@@ -148,7 +151,7 @@ export default function BuzzGroupsAdmin() {
 
   const handleDeleteCategory = async (catToDelete: string) => {
     if (categories.length <= 1) {
-      alert('You must keep at least one category.');
+      showCiyaToast('You must keep at least one category.');
       return;
     }
     
@@ -181,6 +184,7 @@ export default function BuzzGroupsAdmin() {
     setAllowStudentsChat(true);
     setIsProOnly(false);
     setIsAdminOnly(false);
+    setGroupRules('');
     setUploadError(null);
     setShowAddCategory(false);
     setIsModalOpen(true);
@@ -195,6 +199,8 @@ export default function BuzzGroupsAdmin() {
     setAllowStudentsChat(group.allowStudentsChat !== false);
     setIsProOnly(!!group.isProOnly);
     setIsAdminOnly(!!group.isAdminOnly);
+    setGroupRules(group.rules || '');
+    setCooldownMinutes(group.postCooldownSeconds ? Math.round(group.postCooldownSeconds / 60) : 0);
     setUploadError(null);
     setShowAddCategory(false);
     setIsModalOpen(true);
@@ -246,7 +252,10 @@ export default function BuzzGroupsAdmin() {
           imageUrl: groupImageUrl.trim() || undefined,
           allowStudentsChat: allowStudentsChat,
           isProOnly: isProOnly,
-          isAdminOnly: isAdminOnly
+          isAdminOnly: isAdminOnly,
+          rules: groupRules.trim() || undefined,
+          // Always a number: 0 means "no cooldown" and clears an existing one
+          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60))
         });
         setActionSuccess(`Group "${groupName}" updated successfully.`);
       } else {
@@ -258,6 +267,9 @@ export default function BuzzGroupsAdmin() {
           allowStudentsChat: allowStudentsChat,
           isProOnly: isProOnly,
           isAdminOnly: isAdminOnly,
+          rules: groupRules.trim() || undefined,
+          // Always a number: 0 means "no cooldown" and survives the write
+          postCooldownSeconds: Math.max(0, Math.round(cooldownMinutes * 60)),
           createdBy: adminEmail
         });
         setActionSuccess(`New group "${groupName}" created successfully.`);
@@ -486,6 +498,8 @@ export default function BuzzGroupsAdmin() {
                       </p>
 
                       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-medium pt-0.5">
+                        <span>Joined: {group.members ? Object.keys(group.members).length : 0}</span>
+                        <span className="text-slate-300">|</span>
                         <span>Members: ~{group.membersCount || 1}</span>
                         {group.lastMessage && (
                           <span className="truncate max-w-xs text-slate-500">
@@ -778,6 +792,39 @@ export default function BuzzGroupsAdmin() {
                   onChange={(e) => setGroupDesc(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium resize-none !text-slate-900"
                 />
+              </div>
+
+              {/* Group Rules & Regulations */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Rules & Regulations (shown before students join)
+                </label>
+                <textarea
+                  rows={5}
+                  placeholder="Write the rules students must agree to before entering this group. Leave empty to use the default CIYA rules."
+                  value={groupRules}
+                  onChange={(e) => setGroupRules(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium resize-none !text-slate-900"
+                />
+              </div>
+
+              {/* Posting Cooldown (time between posts) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Time Between Posts (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="0 = no limit"
+                  value={cooldownMinutes === 0 ? '' : cooldownMinutes}
+                  onChange={(e) => setCooldownMinutes(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium !text-slate-900"
+                />
+                <p className="text-[11px] text-slate-500 mt-1 font-medium">
+                  Students must wait this long after posting before they can post again. Leave empty or 0 for no limit. Admins can always post freely.
+                </p>
               </div>
 
               {/* Toggle: Allow Students to Chat */}

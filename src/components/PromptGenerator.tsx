@@ -12,7 +12,6 @@ import {
   Eye, 
   Copy, 
   Check, 
-  ExternalLink, 
   FileText, 
   Smartphone, 
   Wifi, 
@@ -30,8 +29,26 @@ import {
   AlertTriangle,
   RotateCw,
   Wand2,
-  Loader2
+  Loader2,
+  ArrowLeft
 } from 'lucide-react';
+import { showCiyaToast } from './CiyaToast';
+
+// Daily prompt-copy limit: 3 copies per day for every student, free or paid.
+// The real enforcement lives on the server (netlify function prompt-copy-limit);
+// this constant only mirrors it for the on-screen tracker.
+const PROMPT_COPY_DAILY_LIMIT = 3;
+
+// Flatten AI markdown into the plain prompt style used in the KYCB section:
+// no hash headings, no bold/italic stars, no bullet dashes or stars.
+const stripPromptMarkdown = (text: string): string => text
+  .replace(/```[a-zA-Z]*\n?/g, '')
+  .replace(/^#{1,6}\s+/gm, '')
+  .replace(/\*\*([^*]+)\*\*/g, '$1')
+  .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s,.;:)]|$)/g, '$1$2')
+  .replace(/`([^`]+)`/g, '$1')
+  .replace(/^\s*[-*\u2022]\s+/gm, '')
+  .trim();
 
 interface TemplateItem {
   id: string;
@@ -55,18 +72,9 @@ interface PreviewFrameProps {
   expandable?: boolean;
 }
 
-function getHostname(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
 function PreviewFrame({ url, title, height = '100%', onExpand, expandable = true }: PreviewFrameProps) {
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
   const [reloadKey, setReloadKey] = useState(0);
-  const [viewMode, setViewMode] = useState<"portal" | "iframe">("portal");
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   let iframeSrc = url;
@@ -107,7 +115,6 @@ function PreviewFrame({ url, title, height = '100%', onExpand, expandable = true
 
   useEffect(() => {
     setStatus("loading");
-    setViewMode(isProxied ? "portal" : "iframe");
     startTimeout();
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -173,20 +180,11 @@ function PreviewFrame({ url, title, height = '100%', onExpand, expandable = true
             justifyContent: "center",
             gap: 6
           }}
-          title={url}
+          title="Live preview"
         >
           {status === "loading" && <RefreshCw size={10} className="animate-spin text-indigo-400" />}
-          <span>{getHostname(url)}</span>
+          <span>{title || "Live preview"}</span>
         </div>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ color: "#94a3b8", display: "flex", cursor: "pointer" }}
-          title="Open in new tab"
-        >
-          <ExternalLink size={14} className="hover:text-white transition-colors" />
-        </a>
         {expandable && (
           <button
             onClick={onExpand}
@@ -212,47 +210,7 @@ function PreviewFrame({ url, title, height = '100%', onExpand, expandable = true
 
       {/* live embedded site */}
       <div style={{ position: "relative", flex: 1, background: "#0f172a", display: "flex", flexDirection: "column" }}>
-        {isProxied && viewMode === "portal" ? (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 24,
-              textAlign: "center",
-              background: "#0f172a",
-              color: "#94a3b8"
-            }}
-          >
-            <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center mb-3 text-indigo-400">
-              <Globe size={24} className="animate-pulse" />
-            </div>
-            <h4 className="text-sm font-semibold text-slate-200 mb-1.5">Secure Workspace Application</h4>
-            <p className="text-xs text-slate-400 max-w-xs leading-relaxed mb-5">
-              This app is hosted on another secure container. For complete access to database operations, sessions, and active assets, view it in a secure top-level tab.
-            </p>
-            <div className="flex flex-col gap-3 w-full max-w-xs items-center">
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 text-xs font-semibold px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-all w-full shadow-lg shadow-indigo-600/10"
-              >
-                <span>Open in Secure Tab</span>
-                <ExternalLink size={13} />
-              </a>
-              <button
-                onClick={() => setViewMode("iframe")}
-                className="text-[10px] text-slate-500 hover:text-slate-400 transition-colors underline underline-offset-4"
-              >
-                Force load inline anyway
-              </button>
-            </div>
-          </div>
-        ) : status === "failed" ? (
+        {status === "failed" ? (
           <div
             style={{
               position: "absolute",
@@ -290,24 +248,6 @@ function PreviewFrame({ url, title, height = '100%', onExpand, expandable = true
               >
                 <RotateCw size={11} /> Retry
               </button>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                  fontSize: 10.5,
-                  padding: "5px 10px",
-                  borderRadius: 999,
-                  background: "#6366f1",
-                  color: "#fff",
-                  textDecoration: "none",
-                }}
-              >
-                Open <ExternalLink size={11} />
-              </a>
             </div>
           </div>
         ) : (
@@ -464,6 +404,7 @@ interface PromptGeneratorProps {
   setUserProfile?: any;
   currentUser?: any;
   appSettings?: any;
+  onNavigateToKycb?: () => void;
 }
 
 export function getPromptResetTimestamps(resetTimeStr: string = '00:00') {
@@ -504,7 +445,8 @@ export default function PromptGenerator({
   userProfile,
   setUserProfile,
   currentUser,
-  appSettings
+  appSettings,
+  onNavigateToKycb
 }: PromptGeneratorProps) {
   const [templates, setTemplates] = useState<TemplateItem[]>(() => {
     const fulls = promptsStore.getFullTemplates();
@@ -561,7 +503,7 @@ export default function PromptGenerator({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // Interaction states for the mock phone screen
-  const [isShowingLinkPreview, setIsShowingLinkPreview] = useState(false);
+  const [isShowingLinkPreview, setIsShowingLinkPreview] = useState(true);
   const [isShowingText, setIsShowingText] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
   
@@ -569,65 +511,113 @@ export default function PromptGenerator({
   const [isTailoring, setIsTailoring] = useState(false);
   const [tailoredPrompt, setTailoredPrompt] = useState<string | null>(null);
   const [tailoringError, setTailoringError] = useState<string | null>(null);
+  const [tailoringDoc, setTailoringDoc] = useState<any | null>(null);
+  const [kycbForms, setKycbForms] = useState<any[]>([]);
+  const [loadingKycb, setLoadingKycb] = useState(false);
+  const [tailorView, setTailorView] = useState(false);
+  const [selectedKycbId, setSelectedKycbId] = useState<string | null>(null);
 
   useEffect(() => {
     setTailoredPrompt(null);
     setTailoringError(null);
+    setTailoringDoc(null);
+    setTailorView(false);
+    setSelectedKycbId(null);
   }, [selectedTemplate]);
 
-  const previewLink = selectedTemplate?.videoUrl || selectedTemplate?.link1 || selectedTemplate?.link2;
+  const previewLink = selectedTemplate?.link1 || selectedTemplate?.link2 || selectedTemplate?.videoUrl;
 
-  // Function to fetch latest KYCB and call tailoring API
-  const handleTailorPrompt = async () => {
-    if (!selectedTemplate || !currentUser) return;
-    
-    setIsTailoring(true);
-    setTailoringError(null);
-    
+  // Load every saved KYCB form for this user so they can pick one to tailor with
+  const fetchKycbForms = async () => {
+    if (!currentUser?.uid) {
+      setKycbForms([]);
+      return;
+    }
+    setLoadingKycb(true);
     try {
-      // 1. Fetch latest saved KYCB from Firestore
       const q = query(
         collection(db, 'kycb_questionnaires'),
         where('userId', '==', currentUser.uid),
         orderBy('createdAt', 'desc'),
-        limit(1)
+        limit(50)
       );
-      
-      const qSnap = await getDocs(q);
-      
-      if (qSnap.empty) {
-        setTailoringError("No saved KYCB form found. Please fill out your KYCB form first in the KYCB section!");
-        setIsTailoring(false);
-        return;
+      const snap = await getDocs(q);
+      setKycbForms(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error("Failed to load saved KYCB forms:", err);
+      setKycbForms([]);
+    } finally {
+      setLoadingKycb(false);
+    }
+  };
+
+  // Tailor the selected template with a specific saved KYCB form
+  const runTailor = async (formDoc: any) => {
+    if (!selectedTemplate || !currentUser) return;
+
+    setTailoringDoc(formDoc);
+    setIsTailoring(true);
+    setTailoringError(null);
+
+    try {
+      // 1. Format the chosen KYCB form for the AI
+      const answers = formDoc?.data || {};
+      let businessInfo = `Client Name: ${formDoc.clientName || 'N/A'}\n`;
+      businessInfo += `Business Name: ${formDoc.businessName || 'N/A'}\n`;
+      businessInfo += `Industry: ${answers.industry || 'N/A'}\n`;
+      businessInfo += `Phone: ${answers.phone || 'N/A'}\n`;
+      businessInfo += `Email: ${answers.email || 'N/A'}\n`;
+      businessInfo += `Location: ${answers.address || 'N/A'}\n`;
+      businessInfo += `Website Type: ${formDoc.type === 'lp' ? 'Landing Page' : formDoc.type === 'ec' ? 'Ecommerce Store' : 'Portfolio Website'}\n`;
+
+      if (Array.isArray(answers.brandColors) && answers.brandColors.length > 0) {
+        const count = Number(answers.colorsCount) > 0 ? Number(answers.colorsCount) : answers.brandColors.length;
+        businessInfo += `Brand Colors: ${answers.brandColors.slice(0, count).join(', ')}\n`;
       }
-      
-      const kycbData = qSnap.docs[0].data();
-      
-      // 2. Format the KYCB data for the AI (heuristic summary)
-      let businessInfo = `Business Name: ${kycbData.businessName || 'N/A'}\n`;
-      businessInfo += `Industry: ${kycbData.industry || 'N/A'}\n`;
-      businessInfo += `Client Name: ${kycbData.clientName || 'N/A'}\n`;
-      businessInfo += `Phone: ${kycbData.phone || 'N/A'}\n`;
-      businessInfo += `Email: ${kycbData.email || 'N/A'}\n`;
-      businessInfo += `Location: ${kycbData.address || 'N/A'}\n`;
-      
-      if (kycbData.brandColors) {
-        businessInfo += `Brand Colors: ${kycbData.brandColors.join(', ')}\n`;
+      if (Array.isArray(answers.visitorActions) && answers.visitorActions.length > 0) {
+        businessInfo += `Target Actions: ${answers.visitorActions.join(', ')}\n`;
       }
-      
-      if (kycbData.visitorActions) {
-        businessInfo += `Target Actions: ${kycbData.visitorActions.join(', ')}\n`;
+      if (Array.isArray(answers.idealAge) && answers.idealAge.length > 0) {
+        businessInfo += `Target Audience: ${answers.idealAge.join(', ')}\n`;
       }
-      
-      if (kycbData.idealAge) {
-        businessInfo += `Target Audience: ${kycbData.idealAge.join(', ')}\n`;
+      if (answers.lpOfferMain) {
+        businessInfo += `Main Offer: ${answers.lpOfferMain}\n`;
       }
-      
-      if (kycbData.lpOfferMain) {
-        businessInfo += `Main Offer: ${kycbData.lpOfferMain}\n`;
+      if (answers.lpWhatMakesSpecial) {
+        businessInfo += `What Makes Them Special: ${answers.lpWhatMakesSpecial}\n`;
+      }
+      if (Array.isArray(answers.sectionsToInclude) && answers.sectionsToInclude.length > 0) {
+        businessInfo += `Requested Sections: ${answers.sectionsToInclude.join(', ')}\n`;
+      }
+      if (Array.isArray(answers.functionalFeatures) && answers.functionalFeatures.length > 0) {
+        businessInfo += `Features Required: ${answers.functionalFeatures.join(', ')}\n`;
+      }
+      if (answers.budgetRange) {
+        businessInfo += `Budget Range: ${answers.budgetRange}\n`;
+      }
+      if (answers.additionalNotes) {
+        businessInfo += `Additional Notes: ${answers.additionalNotes}\n`;
       }
 
-      // 3. Call the backend AI tailoring endpoint
+      // Every other saved answer, so any saved form (landing page, ecommerce or
+      // portfolio) tailors fully no matter how much or little data it holds.
+      const alreadySent = new Set([
+        "industry", "phone", "email", "address", "brandColors", "colorsCount",
+        "visitorActions", "idealAge", "lpOfferMain", "lpWhatMakesSpecial",
+        "sectionsToInclude", "functionalFeatures", "budgetRange", "additionalNotes"
+      ]);
+      const label = (k: string) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+      Object.entries(answers).forEach(([key, value]) => {
+        if (alreadySent.has(key) || value == null) return;
+        let val = "";
+        if (Array.isArray(value)) val = value.filter(Boolean).join(", ");
+        else if (typeof value === "string") val = value.trim();
+        else if (typeof value === "boolean") val = value ? "Yes" : "No";
+        else if (typeof value === "number") val = String(value);
+        if (val) businessInfo += `${label(key)}: ${val}\n`;
+      });
+
+      // 2. Call the backend AI tailoring endpoint
       const response = await fetch("/api/ai/compile-smart-prompt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -637,20 +627,19 @@ export default function PromptGenerator({
           referenceTemplate: selectedTemplate.template
         })
       });
-      
+
       const result = await response.json();
-      
+
       if (result.error) {
         throw new Error(result.message || result.error);
       }
-      
+
       if (result.prompt) {
-        setTailoredPrompt(result.prompt);
-        setIsShowingText(true);
+        setTailoredPrompt(stripPromptMarkdown(result.prompt));
       } else {
         throw new Error("Received an empty tailored prompt from AI.");
       }
-      
+
     } catch (err: any) {
       console.error("AI Tailoring failed:", err);
       setTailoringError(err.message || "Failed to tailor prompt with AI. Please check your connection and try again.");
@@ -722,7 +711,7 @@ export default function PromptGenerator({
   const rawCopies = Array.isArray(userProfile?.promptCopies) ? userProfile.promptCopies : [];
   const currentDayCopies = rawCopies.filter((t: number) => t >= lastResetTimestamp);
   
-  const dailyLimit = hasYearBadge ? (appSettings?.promptsProLimit ?? 100) : (appSettings?.promptsFreeLimit ?? 3);
+  const dailyLimit = PROMPT_COPY_DAILY_LIMIT;
   const remainingCopies = Math.max(0, dailyLimit - currentDayCopies.length);
   const hasExceededLimit = currentDayCopies.length >= dailyLimit;
 
@@ -748,7 +737,7 @@ export default function PromptGenerator({
   // Handle template selection
   const handleSelectTemplate = (tpl: TemplateItem) => {
     setSelectedTemplate(tpl);
-    setIsShowingLinkPreview(false);
+    setIsShowingLinkPreview(true);
     setIsShowingText(false);
   };
 
@@ -768,16 +757,6 @@ export default function PromptGenerator({
     handleSelectTemplate(filteredTemplates[nextIdx]);
   };
 
-  // Toggle showcase link preview
-  const handleToggleLinkPreview = () => {
-    if (!previewLink) {
-      alert("No showcase link attached to this template blueprint.");
-      return;
-    }
-    setIsShowingText(false);
-    setIsShowingLinkPreview(!isShowingLinkPreview);
-  };
-
   // Copy template text to clipboard
   const handleCopyText = async () => {
     if (!selectedTemplate) return;
@@ -787,16 +766,44 @@ export default function PromptGenerator({
       if (onTriggerBadgePurchase) {
         onTriggerBadgePurchase();
       } else {
-        alert("Please request your badge to unlock copying for premium templates.");
+        showCiyaToast("Please request your badge to unlock copying for premium templates.");
       }
       return;
     }
 
     // Limit check
-    const dailyLimit = hasYearBadge ? (appSettings?.promptsProLimit ?? 100) : (appSettings?.promptsFreeLimit ?? 3);
+    const dailyLimit = PROMPT_COPY_DAILY_LIMIT;
     if (currentDayCopies.length >= dailyLimit) {
-      alert(`⚠️ You have reached your daily copy limit of ${dailyLimit} prompts. It will reset at ${resetTimeStr}.`);
+      showCiyaToast(`⚠️ You have reached your daily copy limit of ${dailyLimit} prompts. It will reset at ${resetTimeStr}.`);
       return;
+    }
+
+    // Server-side enforcement: the server counts the copy in Firestore and
+    // refuses once the student has copied 3 times since today's reset.
+    if (currentUser?.uid) {
+      try {
+        const limitRes = await fetch('/api/prompt-copy-limit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: currentUser.uid })
+        });
+        const limitData = await limitRes.json();
+        if (!limitRes.ok || !limitData.allowed) {
+          showCiyaToast(`\u26a0\ufe0f You have reached your daily copy limit of ${PROMPT_COPY_DAILY_LIMIT} prompts. It will reset at ${resetTimeStr}.`);
+          return;
+        }
+        if (Array.isArray(limitData.updatedCopies) && setUserProfile) {
+          setUserProfile((prev: any) => {
+            const updated = { ...prev, promptCopies: limitData.updatedCopies };
+            safeStorage.setItem('ciya_cached_profile', JSON.stringify(updated));
+            return updated;
+          });
+        }
+      } catch (limitErr) {
+        console.error("Copy limit check failed:", limitErr);
+        showCiyaToast("Couldn't reach the copy limit server. Please try again.");
+        return;
+      }
     }
 
     try {
@@ -939,108 +946,7 @@ export default function PromptGenerator({
           {filteredTemplates.length > 0 ? (
             <div className="space-y-5">
               
-              {/* DROPDOWN SELECTOR BLOCK */}
-              <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-md flex items-center justify-between gap-3 border border-slate-800">
-                {/* Dropdown Selector */}
-                <div className="flex-1 min-w-0 flex flex-col items-center">
-                  <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-extrabold mb-1.5">
-                    Select Prompt Template
-                  </span>
-                  <CustomDropdown
-                    value={selectedTemplate?.id || ''}
-                    options={filteredTemplates.map((tpl) => {
-                      const tabIdx = currentTabTemplates.findIndex(t => t.id === tpl.id);
-                      const isFree = tabIdx >= 0 && tabIdx < 3;
-                      return {
-                        label: isFree ? `🌟 ${tpl.name} (Free Access)` : tpl.name,
-                        value: tpl.id
-                      };
-                    })}
-                    onChange={(val) => {
-                      const found = filteredTemplates.find(t => t.id === val);
-                      if (found) handleSelectTemplate(found);
-                    }}
-                    theme="dark"
-                    className="w-full"
-                  />
-                </div>
-              </div>
-
-              {/* SINGLE LISTING COMPONENT DISPLAY */}
-              {selectedTemplate && (
-                <div className="p-6 md:p-8 rounded-2xl border-2 border-indigo-100 bg-indigo-50/10 hover:border-indigo-400 transition-all duration-300 flex flex-col justify-between gap-5 shadow-sm">
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-center border-b border-indigo-50/50 pb-3">
-                      <div className="flex flex-wrap gap-2 items-center">
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-50 border border-indigo-150 text-indigo-700">
-                          {selectedTemplate.category}
-                        </span>
-                        {isFreeTemplate ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold">
-                            🌟 Free Access Template
-                          </span>
-                        ) : (
-                          !hasYearBadge && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                              🔒 Badge Required
-                            </span>
-                          )
-                        )}
-                        {selectedTemplate.industry && (
-                          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-slate-100 text-slate-700">
-                            <Briefcase className="w-3.5 h-3.5" /> {selectedTemplate.industry}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-indigo-500 font-extrabold font-mono">
-                        Template {filteredTemplates.findIndex(t => t.id === selectedTemplate.id) + 1} of {filteredTemplates.length}
-                      </span>
-                    </div>
-
-                    <h4 className="font-extrabold text-slate-900 text-lg md:text-xl leading-snug tracking-tight">
-                      {selectedTemplate.name}
-                    </h4>
-
-                    <p className="text-sm md:text-base text-slate-650 font-semibold leading-relaxed">
-                      {selectedTemplate.description}
-                    </p>
-                  </div>
-
-                  {/* COOPERATIVE RESOURCES FOR HIGHLIGHTED CARD */}
-                  {(selectedTemplate.link1 || selectedTemplate.link2) && (
-                    <div className="pt-4.5 border-t border-slate-200 space-y-3 text-left">
-                      <h5 className="font-black text-indigo-900 flex items-center gap-1.5 uppercase text-xs tracking-wider">
-                        <ExternalLink className="w-4 h-4 text-indigo-500" /> Coached Reference Resources
-                      </h5>
-                      <div className="flex flex-col gap-2 font-sans">
-                        {selectedTemplate.link1 && (
-                          <a
-                            href={selectedTemplate.link1}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-between p-3.5 bg-white hover:bg-indigo-50 border border-indigo-100 text-indigo-700 font-black rounded-xl transition-all cursor-pointer text-xs md:text-sm"
-                          >
-                            <span className="truncate pr-4">Reference Attachment A</span>
-                            <ChevronRight className="w-4 h-4 shrink-0" />
-                          </a>
-                        )}
-                        {selectedTemplate.link2 && (
-                          <a
-                            href={selectedTemplate.link2}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-between p-3.5 bg-white hover:bg-indigo-50 border border-indigo-100 text-indigo-700 font-black rounded-xl transition-all cursor-pointer text-xs md:text-sm"
-                          >
-                            <span className="truncate pr-4">Reference Attachment B</span>
-                            <ChevronRight className="w-4 h-4 shrink-0" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
+              
             </div>
           ) : (
             <div className="text-center p-16 text-slate-400 font-bold text-sm bg-slate-50 rounded-2xl border border-dashed border-slate-200">
@@ -1072,7 +978,7 @@ export default function PromptGenerator({
             </button>
 
             {/* ANDROID DEVICE SIMULATOR CONTAINER */}
-            <div className="relative rounded-[3.2rem] p-[10px] bg-slate-950 shadow-2xl border-[12px] border-slate-900 w-[290px] h-[550px] flex flex-col overflow-hidden shrink-0">
+            <div className="relative rounded-[3.2rem] p-[10px] bg-slate-950 shadow-2xl border-[12px] border-slate-900 w-[290px] h-[640px] flex flex-col overflow-hidden shrink-0">
               
               {/* Top camera Notch */}
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-5 bg-slate-900 rounded-b-2xl z-30 flex items-center justify-center">
@@ -1123,99 +1029,181 @@ export default function PromptGenerator({
                             onClick={() => setIsShowingText(false)}
                             className="w-full py-1.5 text-[10px] text-slate-500 hover:text-slate-400 transition-colors bg-transparent border-0 cursor-pointer underline underline-offset-4"
                           >
-                            Go Back to Mockup Image
+                            Back to Preview
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="absolute inset-0 bg-slate-950 p-4 pt-8 flex flex-col justify-between z-10 text-white animate-in fade-in slide-in-from-bottom-4 duration-300">
-                        <div className="flex-1 overflow-y-auto pr-1 space-y-3 pt-2">
+                      <div className="absolute inset-0 bg-slate-950 p-4 pt-8 flex flex-col justify-between z-10 text-white animate-in fade-in slide-in-from-bottom-4 duration-300 select-none" style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }} onContextMenu={(e) => e.preventDefault()}>
+                        <div className="flex-1 overflow-y-auto pr-1 space-y-3 pt-2 min-h-0">
                           <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
                             <div className="flex items-center gap-1.5">
                               <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                              <span className="font-extrabold text-[10px] tracking-wider uppercase text-slate-400">
-                                {tailoredPrompt ? 'Tailored AI Prompt' : 'Prompt Template Body'}
+                              <span className="font-black text-xs tracking-wider uppercase text-white">
+                                {tailoredPrompt ? 'Tailored AI Prompt' : tailorView ? 'Choose Your KYCB' : 'Prompt Template Body'}
                               </span>
                             </div>
-                            {tailoredPrompt && (
-                              <button 
-                                onClick={() => setTailoredPrompt(null)}
+                            {!tailoredPrompt && tailorView ? (
+                              <button
+                                onClick={() => { setTailorView(false); setSelectedKycbId(null); setTailoringError(null); }}
+                                className="text-[9px] font-black text-indigo-400 hover:text-indigo-300 transition-colors uppercase border-0 bg-transparent cursor-pointer flex items-center gap-1"
+                              >
+                                <ArrowLeft className="w-3 h-3" />
+                                Back to prompt
+                              </button>
+                            ) : tailoredPrompt ? (
+                              <button
+                                onClick={() => { setTailoredPrompt(null); setTailoringDoc(null); setTailorView(true); fetchKycbForms(); }}
                                 className="text-[9px] font-black text-indigo-400 hover:text-indigo-300 transition-colors uppercase border-0 bg-transparent cursor-pointer"
                               >
-                                Reset to Template
+                                Choose another KYCB
                               </button>
-                            )}
+                            ) : null}
                           </div>
-                          
+
+                          {tailoredPrompt ? (
+                            <p className="font-mono text-[10px] md:text-xs leading-relaxed text-slate-300 whitespace-pre-wrap select-none" style={{ WebkitTouchCallout: 'none' }}>
+                              {tailoredPrompt}
+                            </p>
+                          ) : tailorView ? (
+                            <>
                           {isTailoring ? (
                             <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
                               <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
                               <div className="space-y-1">
                                 <p className="text-[11px] font-black text-white uppercase tracking-widest">Tailoring for your business</p>
-                                <p className="text-[9px] text-slate-500 font-medium">Gemini is merging your KYCB with this blueprint...</p>
+                                <p className="text-[9px] text-slate-500 font-medium">AI is merging your KYCB with this blueprint...</p>
                               </div>
                             </div>
                           ) : tailoringError ? (
                             <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-3 my-4">
                               <AlertTriangle className="w-6 h-6 text-rose-500 mx-auto" />
                               <p className="text-[10px] text-rose-200 font-bold leading-relaxed">{tailoringError}</p>
-                              <button 
-                                onClick={handleTailorPrompt}
-                                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-black uppercase rounded-lg transition-all border-0 cursor-pointer"
+                              <div className="flex items-center justify-center gap-2">
+                                <button
+                                  onClick={() => tailoringDoc && runTailor(tailoringDoc)}
+                                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-black uppercase rounded-lg transition-all border-0 cursor-pointer"
+                                >
+                                  Try Again
+                                </button>
+                                <button
+                                  onClick={() => setTailoringError(null)}
+                                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-[9px] font-black uppercase rounded-lg transition-all border-0 cursor-pointer"
+                                >
+                                  Back
+                                </button>
+                              </div>
+                            </div>
+                          ) : loadingKycb ? (
+                            <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
+                              <Loader2 className="w-7 h-7 text-indigo-500 animate-spin" />
+                              <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Loading your saved KYCB forms</p>
+                            </div>
+                          ) : kycbForms.length === 0 ? (
+                            <div className="py-10 flex flex-col items-center justify-center text-center space-y-4 px-2">
+                              <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+                                <FileText className="w-6 h-6 text-amber-400" />
+                              </div>
+                              <h3 className="text-[11px] font-black text-white uppercase tracking-wider leading-snug">No saved KYCB form yet</h3>
+                              <p className="text-[10px] text-slate-400 leading-relaxed max-w-[200px] mx-auto font-medium">
+                                You must complete and save a KYCB form first. The AI uses it to tailor this prompt for your client's business.
+                              </p>
+                              <button
+                                onClick={() => {
+                                  if (onNavigateToKycb) {
+                                    onNavigateToKycb();
+                                  } else {
+                                    showCiyaToast("Open the KYCB section, fill the form and save it first.");
+                                  }
+                                }}
+                                className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-[10px] font-black uppercase rounded-xl flex items-center justify-center gap-1.5 transition-all border-0 cursor-pointer active:scale-95"
                               >
-                                Try Again
+                                <Wand2 className="w-3.5 h-3.5 text-amber-300" />
+                                Go Save a KYCB
                               </button>
                             </div>
                           ) : (
-                            <p className="font-mono text-[10px] md:text-xs leading-relaxed text-slate-300 whitespace-pre-wrap select-text selection:bg-indigo-600">
-                              {tailoredPrompt || selectedTemplate?.template}
+                            <div className="space-y-2 pb-2">
+                              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider px-0.5">Tap a saved form to tailor with it</p>
+                              {kycbForms.map((f) => (
+                                <div
+                                  key={f.id}
+                                  onClick={() => { setSelectedKycbId(f.id); setTailoringError(null); }}
+                                  className={`p-3 rounded-xl border text-left cursor-pointer transition-all relative group overflow-hidden ${selectedKycbId === f.id ? 'border-indigo-500 ring-1 ring-indigo-500/40 bg-slate-800/70' : 'border-slate-800 hover:border-slate-700 bg-slate-900/60 hover:bg-slate-800/60'}`}
+                                >
+                                  <div className="space-y-1">
+                                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-amber-400">
+                                      {f.type === 'lp' ? 'LANDING PAGE' : f.type === 'ec' ? 'ECOMMERCE' : 'PORTFOLIO'}
+                                    </span>
+                                    <div className="font-extrabold text-white text-[11px] truncate">{f.clientName || 'Unnamed client'}</div>
+                                    <div className="text-[9px] text-slate-400 font-bold truncate">{f.businessName || ''}</div>
+                                  </div>
+                                  {selectedKycbId === f.id && (
+                                    <div className="mt-2 pt-2 border-t border-slate-800 flex justify-center">
+                                      <button
+                                        onClick={(e) => { e.stopPropagation(); runTailor(f); }}
+                                        className="px-4 py-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-[9px] font-black uppercase rounded-lg flex items-center justify-center gap-1.5 transition-all border-0 cursor-pointer active:scale-95"
+                                      >
+                                        <Wand2 className="w-3 h-3 text-amber-300" />
+                                        Tailor with this KYCB
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                            </>
+                          ) : (
+                            <p className="font-mono text-[10px] md:text-xs leading-relaxed text-slate-300 whitespace-pre-wrap select-none" style={{ WebkitTouchCallout: 'none' }}>
+                              {selectedTemplate?.template}
                             </p>
                           )}
                         </div>
 
-                        {/* Copy Prompt triggers with tracking */}
-                        <div className="pt-3 border-t border-slate-900 bg-slate-950 space-y-2">
-                          {!tailoredPrompt && !isTailoring && !tailoringError && (
+                        {/* Bottom action inside the screen: tailor, or copy once tailored */}
+                        {tailoredPrompt ? (
+                          <div className="pt-3 border-t border-slate-900 bg-slate-950 space-y-2">
+                            <div className="flex items-center justify-between text-[9px] text-slate-400 font-bold px-1 uppercase tracking-wider">
+                              <span>Daily Copy Tracker</span>
+                              <span className={hasExceededLimit ? "text-rose-400 font-extrabold" : "text-emerald-400 font-extrabold"}>
+                                {remainingCopies} / {dailyLimit} left today
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-center">
+                              <button
+                                onClick={handleCopyText}
+                                disabled={hasExceededLimit && !copySuccess}
+                                title="Copy tailored prompt"
+                                className={`px-3.5 py-2 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer transition-all border-0 active:scale-95 ${
+                                  copySuccess
+                                    ? 'bg-green-600 text-white'
+                                    : hasExceededLimit
+                                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-900/30'
+                                }`}
+                              >
+                                {copySuccess ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                {copySuccess ? 'Copied' : hasExceededLimit ? 'Limit' : 'Copy'}
+                              </button>
+                            </div>
+                            {hasExceededLimit && (
+                              <p className="text-[9px] text-slate-500 text-center italic leading-relaxed mt-1">
+                                Your copy limit resets today at {resetTimeStr} (Nigeria Time).
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="pt-3 border-t border-slate-900 bg-slate-950">
                             <button
-                              onClick={handleTailorPrompt}
-                              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-[10px] font-black uppercase rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 transition-all border-0 cursor-pointer active:scale-95 mb-1"
+                              onClick={() => { setTailorView(true); fetchKycbForms(); }}
+                              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-[10px] font-black uppercase rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 transition-all border-0 cursor-pointer active:scale-95"
                             >
                               <Wand2 className="w-3.5 h-3.5 text-amber-300" />
-                              Tailor with my KYCB (AI)
+                              Tailor with my KYCB
                             </button>
-                          )}
-
-                          <div className="flex items-center justify-between text-[9px] text-slate-400 font-bold px-1 uppercase tracking-wider">
-                            <span>Daily Copy Tracker</span>
-                            <span className={hasExceededLimit ? "text-rose-400 font-extrabold" : "text-emerald-400 font-extrabold"}>
-                              {remainingCopies} / 3 left today
-                            </span>
                           </div>
-
-                          <button
-                            onClick={handleCopyText}
-                            disabled={hasExceededLimit && !copySuccess}
-                            className={`w-full py-2.5 rounded-xl text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer transition-all border-0 ${
-                              copySuccess 
-                                ? 'bg-green-600 text-white' 
-                                : hasExceededLimit
-                                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-900/30'
-                            }`}
-                          >
-                            {copySuccess ? 'Copied to clipboard!' : hasExceededLimit ? 'Limit Reached' : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" /> Copy Prompt Text
-                              </>
-                            )}
-                          </button>
-
-                          {hasExceededLimit && (
-                            <p className="text-[9px] text-slate-500 text-center italic leading-relaxed mt-1">
-                              Your copy limit resets today at {resetTimeStr} (Nigeria Time).
-                            </p>
-                          )}
-                        </div>
+                        )}
                       </div>
                     )
                   ) : null}
@@ -1257,7 +1245,7 @@ export default function PromptGenerator({
                               {selectedTemplate?.name}
                             </h4>
                             <p className="text-[10px] text-slate-400 leading-normal mt-1 max-w-[180px] mx-auto">
-                              No layout mockup attached. Click "Open" to inspect prompt templates or "Live Preview" if a live site showcase is available.
+                              No layout mockup attached. Tap "Tailor with my KYCB" to tailor this prompt with your saved KYCB form.
                             </p>
                           </div>
                         </div>
@@ -1291,45 +1279,58 @@ export default function PromptGenerator({
 
           </div>
 
-          {/* TWO BUTTONS DIRECTLY BELOW MOCK PHONE */}
-          <div className="mt-6 w-[290px] grid grid-cols-2 gap-4">
-            {/* Live Preview Button */}
+          {/* SINGLE TOGGLE BUTTON DIRECTLY BELOW MOCK PHONE */}
+          <div className="mt-6 w-[290px] flex flex-col items-center">
             <button
-              onClick={handleToggleLinkPreview}
-              disabled={!previewLink}
-              className={`py-3.5 rounded-2xl border-0 font-extrabold text-xs md:text-sm flex items-center justify-center gap-1.5 transition-all shadow-sm ${
-                previewLink 
-                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer active:scale-95' 
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-              }`}
-              title={previewLink ? "Toggle prompt mockup preview" : "No showcase link attached"}
+              onClick={() => {
+                if (isShowingText) {
+                  setIsShowingText(false);
+                  setIsShowingLinkPreview(true);
+                } else {
+                  setIsShowingText(true);
+                  setIsShowingLinkPreview(false);
+                }
+              }}
+              className="w-full py-3.5 rounded-2xl font-black text-xs md:text-sm flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 border-0 bg-indigo-600 hover:bg-indigo-700 text-white"
             >
-              {isShowingLinkPreview ? (
+              {isShowingText ? (
                 <>
-                  <Play className="w-4 h-4" /> Hide
+                  <Play className="w-4 h-4" /> Show Preview
                 </>
               ) : (
                 <>
-                  <Play className="w-4 h-4" /> Preview
+                  <Eye className="w-4 h-4" /> Open Prompt
                 </>
               )}
             </button>
-
-            {/* Open Button */}
-            <button
-              onClick={() => {
-                setIsShowingLinkPreview(false);
-                setIsShowingText(!isShowingText);
-              }}
-              className={`py-3.5 rounded-2xl font-black text-xs md:text-sm flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 border-0 ${
-                isShowingText 
-                  ? 'bg-slate-900 hover:bg-slate-800 text-white' 
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-              }`}
-            >
-              <Eye className="w-4 h-4" /> {isShowingText ? 'Show Image' : 'Open'}
-            </button>
           </div>
+
+          {/* TEMPLATE NAME, INFO AND NUMBER SWITCHER BELOW THE BUTTONS */}
+          {selectedTemplate && (
+            <div className="mt-5 w-[290px] flex flex-col items-center text-center space-y-2.5">
+              <h4 className="font-extrabold text-slate-900 text-base md:text-lg leading-snug tracking-tight">
+                {selectedTemplate.name}
+              </h4>
+              {selectedTemplate.description && (
+                <p className="text-[11px] md:text-xs text-slate-600 font-medium leading-relaxed">
+                  {selectedTemplate.description}
+                </p>
+              )}
+              <div className="w-full mt-1">
+                <CustomDropdown
+                  value={String(filteredTemplates.findIndex((t) => t.id === selectedTemplate?.id) + 1)}
+                  options={filteredTemplates.map((tpl, i) => ({ label: `#${i + 1} \u00b7 ${tpl.name}`, value: String(i + 1) }))}
+                  onChange={(val) => {
+                    const n = parseInt(val, 10) - 1;
+                    if (filteredTemplates[n]) handleSelectTemplate(filteredTemplates[n]);
+                  }}
+                  theme="light"
+                  className="w-full"
+                  openUp={true}
+                />
+              </div>
+            </div>
+          )}
 
         </div>
 

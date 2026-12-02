@@ -8,6 +8,7 @@ interface TwoColumnCourseCardProps {
   userProfile?: any;
   isEnrolled?: boolean;
   onSelect: () => void;
+  lessonStats?: { videoCount?: number; dayCount?: number } | null;
 }
 
 export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
@@ -15,13 +16,18 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
   userProfile,
   isEnrolled = false,
   onSelect,
+  lessonStats,
 }) => {
   // Compute progress if enrolled
   const progressObj = userProfile?.progress?.[course.id];
   const completedVideosCount = progressObj?.completedVideos ? Object.keys(progressObj.completedVideos).length : 0;
   
-  // Calculate total videos
-  const totalVideos = (course.days || []).reduce((acc, d) => acc + (d.videos?.length || 0), 0) || 1;
+  // Calculate total videos: prefer real lesson data, then the catalog stats
+  // (titles/counts only) fetched for courses that are not hydrated yet.
+  const totalVideos = Math.max(
+    (course.days || []).reduce((acc, d) => acc + (d.videos?.length || 0), 0),
+    Number(lessonStats?.videoCount || 0)
+  );
   const progressPercent = Math.min(100, Math.round((completedVideosCount / totalVideos) * 100));
   const isCompleted = progressPercent === 100;
 
@@ -35,12 +41,12 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
       className="text-left w-full h-full flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer overflow-hidden group select-none relative p-0"
     >
       {/* Card Header / Banner */}
-      <div className="relative w-full aspect-[16/10] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
+      <div className="relative w-full aspect-[16/9] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden flex items-center justify-center">
         {(course.thumbnail || (course as any).thumbnailUrl) ? (
           <img 
             src={course.thumbnail || (course as any).thumbnailUrl} 
             alt={course.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
             referrerPolicy="no-referrer"
           />
         ) : (
@@ -58,15 +64,7 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent pointer-events-none" />
 
         {/* Badges on Top */}
-        <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1 pointer-events-none">
-          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full backdrop-blur-md shadow-xs ${
-            isAdvanced 
-              ? 'bg-amber-500/90 text-slate-950' 
-              : 'bg-emerald-500/90 text-slate-950'
-          }`}>
-            {course.tier || course.level || 'Free'}
-          </span>
-
+        <div className="absolute top-2 left-2 right-2 flex items-center justify-end gap-1 pointer-events-none">
           {isEnrolled ? (
             <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-600/90 text-white backdrop-blur-md flex items-center gap-1 shadow-xs">
               <CheckCircle2 className="w-2.5 h-2.5" /> Enrolled
@@ -87,12 +85,12 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
       </div>
 
       {/* Card Body */}
-      <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between gap-2">
+      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
         <div className="space-y-1">
-          <h4 className="text-xs sm:text-sm font-black text-slate-900 leading-snug line-clamp-2 group-hover:text-indigo-600 transition-colors">
+          <h4 className="text-sm sm:text-base font-black text-slate-900 leading-snug group-hover:text-indigo-600 transition-colors">
             {course.title}
           </h4>
-          <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold line-clamp-1">
+          <p className="text-[11px] sm:text-xs text-slate-500 font-semibold line-clamp-2">
             {course.tagline || course.subtitle || `${course.days?.length || 5} Modules · Practical Walkthrough`}
           </p>
         </div>
@@ -101,7 +99,7 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
         <div className="pt-1.5 border-t border-slate-100 mt-auto">
           {isEnrolled ? (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-extrabold">
+              <div className="flex items-center justify-between text-[11px] font-extrabold">
                 <span className="text-slate-500">Progress</span>
                 <span className={isCompleted ? 'text-emerald-600' : 'text-indigo-600'}>
                   {progressPercent}%
@@ -119,13 +117,24 @@ export const TwoColumnCourseCard: React.FC<TwoColumnCourseCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
               <span>{totalVideos} Lessons</span>
               <span className="font-black text-indigo-600 group-hover:underline">
                 View →
               </span>
             </div>
           )}
+        </div>
+
+        {/* Tier label, centered under the lesson count so it never covers the artwork */}
+        <div className="flex justify-center pt-1.5">
+          <span className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+            isAdvanced
+              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+          }`}>
+            {course.tier || course.level || 'Free'}
+          </span>
         </div>
       </div>
     </motion.button>

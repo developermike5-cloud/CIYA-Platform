@@ -1,10 +1,14 @@
+import { showCiyaToast } from './CiyaToast';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router';
-import { Mail, Lock, X, Sparkles, ArrowRight, User, Phone, MapPin, ChevronDown, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Mail, Lock, X, Sparkles, ArrowRight, User, Phone, MapPin, ChevronDown, Eye, EyeOff, KeyRound, Check } from 'lucide-react';
 import { auth, db, safeGetItem, safeSetItem } from '../firebase';
 import BrandingLogo from './BrandingLogo';
-import { signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail } from 'firebase/auth';
+import { signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
+import InstallGuide from './InstallGuide';
+import { isMobileBrowser } from '../utils/courseServer';
+import { useIntakeRoute } from '../hooks/useIntakeRoute';
 import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
 
 interface LoginModalProps {
@@ -21,18 +25,62 @@ const NIGERIAN_STATES = [
 
 export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const navigate = useNavigate();
+  const { route: intakeRoute, ready: intakeReady } = useIntakeRoute();
   const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
   const [loading, setLoading] = useState(false);
+  // Google sign-in has its own loading state so the email & password forms
+  // never make the Google button spin (and vice versa).
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPopupBlocked, setShowPopupBlocked] = useState(false);
+  // A student trying to sign in from a phone browser gets the app-install
+  // guide instead of an error: the app is the only way to sign in on a phone.
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+
+  // The install guide takes over the whole screen on a phone: the page behind
+  // it must not scroll while it is open.
+  useEffect(() => {
+    if (!showInstallGuide) return;
+    const prevBody = document.body.style.overflow;
+    const prevRoot = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevRoot;
+    };
+  }, [showInstallGuide]);
 
   // Password Visibility Toggle State
   const [showPassword, setShowPassword] = useState(false);
 
-  // Password Reset States
+  // Password Reset States (CIYA OTP pipeline: email -> 6-digit code -> new password)
   const [isResetMode, setIsResetMode] = useState(false);
+  const [resetStep, setResetStep] = useState<'email' | 'code' | 'password'>('email');
   const [resetEmail, setResetEmail] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPw, setResetNewPw] = useState('');
+  const [resetConfirmPw, setResetConfirmPw] = useState('');
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [showResetConfirmPw, setShowResetConfirmPw] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [resetSuccess, setResetSuccess] = useState('');
+
+  // Resend code cooldown countdown
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setInterval(() => setResendIn((s) => (s <= 1 ? 0 : s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [resendIn]);
+
+  const MIN_RESET_PW_LENGTH = 8;
+  const resetPwChecks = [
+    { label: `At least ${MIN_RESET_PW_LENGTH} characters`, met: resetNewPw.length >= MIN_RESET_PW_LENGTH },
+    { label: 'An uppercase letter (A-Z)', met: /[A-Z]/.test(resetNewPw) },
+    { label: 'A lowercase letter (a-z)', met: /[a-z]/.test(resetNewPw) },
+    { label: 'A number (0-9)', met: /[0-9]/.test(resetNewPw) },
+    { label: 'A symbol (!@#$%&*)', met: /[^A-Za-z0-9]/.test(resetNewPw) },
+  ];
 
   // Sign In States
   const [signInEmail, setSignInEmail] = useState('');
@@ -74,6 +122,24 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       const user = result.user;
 
       if (user) {
+        // The web app is admin-only: students sign in inside the installed CIYA app.
+        const inPwa = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+        if (!inPwa) {
+          const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
+          const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
+          if (!isAdmin) {
+            await signOut(auth);
+            if (isMobileBrowser()) {
+              // Phone browser: the app is the only way to sign in. Show the
+              // install guide right here instead of a bare error.
+              setShowInstallGuide(true);
+            } else {
+              setError('Students sign in through the CIYA app. Open the installed app on your phone to log in.');
+            }
+            return;
+          }
+        }
+
         if (user.email?.toLowerCase() === 'developermike5@gmail.com') {
           navigate('/admin');
         } else {
@@ -91,7 +157,13 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
           if (!routed) {
             const docSnap = await getDoc(doc(db, 'users', user.uid));
             if (docSnap.exists()) {
-              navigate('/dashboard');
+              if (docSnap.data()?.passwordChangeRequired === true) {
+                // Temporary password from the welcome email: unlock only after
+                // the student sets their own password.
+                navigate('/change-password');
+              } else {
+                navigate('/dashboard');
+              }
             } else {
               navigate('/onboarding');
             }
@@ -115,11 +187,13 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     }
   };
 
-  // Handle Password Reset Email
-  const handleSendPasswordReset = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Handle OTP password reset, step 1: request the code.
+  // The endpoint answers the same for every email, so the message here is
+  // deliberately generic: we never confirm whether an account exists.
+  const handleRequestOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!resetEmail.trim()) {
-      setError('Please enter your email address to receive password reset instructions.');
+      setError('Please enter your email address to receive a reset code.');
       return;
     }
     setLoading(true);
@@ -127,17 +201,105 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     setResetSuccess('');
 
     try {
-      await sendPasswordResetEmail(auth, resetEmail.trim());
-      setResetSuccess(`Password reset email sent! Please check ${resetEmail.trim()} (inbox and spam folder) for the reset link.`);
-    } catch (err: any) {
-      console.error('Password reset error:', err);
-      if (err.code === 'auth/user-not-found' || err.message?.toLowerCase().includes('user-not-found')) {
-        setError('No registered user was found under this email address.');
-      } else if (err.code === 'auth/invalid-email') {
-        setError('Please enter a valid email address.');
-      } else {
-        setError(err.message || 'Failed to send password reset email. Please try again.');
+      const res = await fetch('/api/password-reset-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok === false) {
+        // Server-side 5-minute cooldown: a code is already on its way, so let
+        // them go type it instead of blocking on a new request.
+        if (data?.error === 'rate-limited') {
+          showCiyaToast(data?.message || 'A reset code was already sent to this email. Please wait about 5 minutes before requesting another one.');
+          setResendIn(data?.retryAfterSeconds || 300);
+          setResetStep('code');
+          return;
+        }
+        throw new Error(data?.message || 'Could not send the reset code. Please try again.');
       }
+      setResetSuccess(`If your email is registered with CIYA, a 6-digit reset code has been sent to ${resetEmail.trim()}. It expires in 10 minutes. Check your inbox and spam folder.`);
+      setResetStep('code');
+      setResendIn(300);
+    } catch (err: any) {
+      showCiyaToast(err.message || 'Could not send the reset code. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle OTP password reset, step 2: verify the code only.
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetOtp.trim().length !== 6) {
+      showCiyaToast('Enter the 6-digit code from your email.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+
+    try {
+      const res = await fetch('/api/password-reset-confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase(), otp: resetOtp.trim(), verifyOnly: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.message || 'That code is incorrect or has expired. Request a new one and try again.');
+      }
+      setResetSuccess('Code verified. Now choose your new password.');
+      setResetStep('password');
+    } catch (err: any) {
+      showCiyaToast(err.message || 'That code is incorrect or has expired. Request a new one and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle OTP password reset, step 3: change the password.
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetOtp.trim().length !== 6) {
+      showCiyaToast('Enter the 6-digit code from your email.');
+      return;
+    }
+    if (!resetPwChecks.every((c) => c.met)) {
+      showCiyaToast('Your new password must meet every requirement listed below.');
+      return;
+    }
+    if (resetNewPw !== resetConfirmPw) {
+      showCiyaToast('The two passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+
+    try {
+      const res = await fetch('/api/password-reset-confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase(), otp: resetOtp.trim(), newPassword: resetNewPw })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.message || 'Could not change your password. Please try again.');
+      }
+      const signedInEmail = resetEmail.trim();
+      setResetStep('email');
+      setResetOtp('');
+      setResetNewPw('');
+      setResetConfirmPw('');
+      setShowResetPw(false);
+      setShowResetConfirmPw(false);
+      setResetEmail('');
+      setResetSuccess('');
+      // Straight back to sign-in with their email prefilled: they only owe the password now.
+      setIsResetMode(false);
+      setSignInEmail(signedInEmail);
+      showCiyaToast('Password changed successfully. Sign in with your new password.');
+    } catch (err: any) {
+      showCiyaToast(err.message || 'Could not change your password. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -204,7 +366,6 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
         const finalDashboardUnlocked = autoApprovalEnabled ? true : false;
         const finalActivated = autoApprovalEnabled ? true : false;
 
-        const generatedAdminCode = `CIYA-${Math.floor(100000 + Math.random() * 900000)}`;
         const freshProfile = {
           email: user.email,
           fullName: signUpFullName,
@@ -221,7 +382,6 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
           isDashboardUnlocked: finalDashboardUnlocked,
           myReferralCode: userCode,
           referralCode: referralCode.trim() || '',
-          adminCode: generatedAdminCode,
           cohort: activeCohort
         };
 
@@ -281,7 +441,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
 
   // Google authentication proxy
   const handleGoogleLogin = async () => {
-    setLoading(true);
+    setGoogleLoading(true);
     setError('');
     try {
       const provider = new GoogleAuthProvider();
@@ -292,22 +452,48 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       const user = result.user;
 
       if (user) {
+        // The web app is admin-only: students sign in inside the installed CIYA app.
+        const inPwa = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+        if (!inPwa) {
+          const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
+          const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
+          if (!isAdmin) {
+            await signOut(auth);
+            if (isMobileBrowser()) {
+              // Phone browser: the app is the only way to sign in. Show the
+              // install guide right here instead of a bare error.
+              setShowInstallGuide(true);
+            } else {
+              setError('Students sign in through the CIYA app. Open the installed app on your phone to log in.');
+            }
+            return;
+          }
+        }
+
         if (user.email?.toLowerCase() === 'developermike5@gmail.com') {
           navigate('/admin');
         } else {
           const docSnap = await getDoc(doc(db, 'users', user.uid));
           if (docSnap.exists()) {
-            navigate('/dashboard');
+            if (docSnap.data()?.passwordChangeRequired === true) {
+              // Temporary password from the welcome email: the permanent-password
+              // screen comes first. The dashboard stays closed until they set it.
+              navigate('/change-password');
+            } else {
+              navigate('/dashboard');
+            }
           } else {
-            // New Google account gets redirected to onboarding to fill detailed profile
-            navigate('/onboarding');
+            // New students no longer sign up with Google: sign the fresh account out and
+            // route them to the email & password onboarding form instead.
+            await signOut(auth);
+            if (intakeReady) navigate(intakeRoute);
           }
         }
         onClose();
       }
     } catch (e: any) {
       if (e.code === 'auth/cancelled-popup-request' || e.code === 'auth/popup-closed-by-user') {
-        setLoading(false);
+        setGoogleLoading(false);
         return;
       }
       console.error('Google login error:', e);
@@ -325,7 +511,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       }
       setError(e.message || 'Google sign-in failed.');
     } finally {
-      setLoading(false);
+      setGoogleLoading(false);
     }
   };
 
@@ -334,7 +520,33 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       {isOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-md flex justify-center items-start md:items-center p-4 py-8 md:py-16">
           {/* Main Modal Card */}
-          {!showPopupBlocked ? (
+          {showInstallGuide ? (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', duration: 0.4 }}
+              className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-teal-950 font-sans"
+            >
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="fixed top-4 right-4 z-10 w-10 h-10 rounded-full bg-slate-900/80 border border-slate-700 text-slate-200 flex items-center justify-center hover:bg-slate-800 transition-colors"
+                aria-label="Back to login"
+              >
+                ✕
+              </button>
+              <div className="min-h-full flex items-start justify-center px-4 py-6 md:py-8">
+                <InstallGuide
+                  footerNote={
+                    <span className="text-xs md:text-sm">
+                      <b className="text-amber-400 text-xs md:text-sm">The CIYA app is the only way to sign in on your phone.</b> Install
+                      it below, open it from your home screen, and sign in there. The site still works normally on a computer.
+                    </span>
+                  }
+                />
+              </div>
+            </motion.div>
+          ) : !showPopupBlocked ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -360,7 +572,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 </h3>
                 <p className="text-xs text-teal-300 font-semibold">
                   {isResetMode 
-                    ? 'Receive a secure reset link in your email to recover your account.' 
+                    ? 'Enter the 6-digit code we email you, then set a new password.' 
                     : 'Welcome back! Sign in to access your dashboard and courses.'}
                 </p>
               </div>
@@ -373,11 +585,36 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
 
               {/* FORGOT PASSWORD RESET VIEW */}
               {isResetMode ? (
-                <form onSubmit={handleSendPasswordReset} className="space-y-4">
+                <form onSubmit={resetStep === 'email' ? handleRequestOtp : resetStep === 'code' ? handleVerifyCode : handleConfirmReset} className="space-y-4">
+                  {/* 3-step flow guide */}
+                  <div className="flex items-center justify-center gap-1.5">
+                    {(['email', 'code', 'password'] as const).map((stepName, i) => {
+                      const labels = ['Email', 'Code', 'Password'];
+                      const idx = ['email', 'code', 'password'].indexOf(resetStep);
+                      const done = i < idx;
+                      const active = i === idx;
+                      return (
+                        <div key={stepName} className="flex items-center gap-1.5">
+                          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all ${active ? 'bg-amber-500/15 border-amber-500/50' : done ? 'bg-emerald-500/10 border-emerald-600/40' : 'bg-teal-950/60 border-teal-900'}`}>
+                            <span className={`grid place-items-center w-4 h-4 rounded-full text-[9px] font-black ${active ? 'bg-amber-500 text-teal-950' : done ? 'bg-emerald-500 text-teal-950' : 'bg-teal-900 text-teal-500'}`}>
+                              {done ? <Check className="w-2.5 h-2.5" strokeWidth={4} /> : i + 1}
+                            </span>
+                            <span className={`text-[10px] font-black uppercase tracking-wider ${active ? 'text-amber-400' : done ? 'text-emerald-400' : 'text-teal-700'}`}>{labels[i]}</span>
+                          </div>
+                          {i < 2 && <div className={`w-3 h-px ${done ? 'bg-emerald-600/60' : 'bg-teal-900'}`} />}
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-xs leading-relaxed font-semibold flex items-start gap-2.5">
                     <KeyRound className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                     <div>
-                      Enter your registered email address below. A password reset link will be sent to your email box.
+                      {resetStep === 'email'
+                        ? 'Enter your registered email address below. A 6-digit reset code will be sent to your email.'
+                        : resetStep === 'code'
+                          ? `Enter the 6-digit code we sent to ${resetEmail.trim()}. It expires in 10 minutes.`
+                          : `Code verified. Now choose a new password for ${resetEmail.trim()}.`}
                     </div>
                   </div>
 
@@ -387,70 +624,162 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">Account Email Address *</label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-teal-400" />
-                      <input
-                        type="email"
-                        required
-                        value={resetEmail}
-                        onChange={(e) => setResetEmail(e.target.value)}
-                        placeholder="yourname@example.com"
-                        className="w-full pl-9 pr-4 py-2.5 bg-teal-950/80 border border-teal-850 focus:border-amber-400 rounded-xl text-xs text-white placeholder:text-teal-600 outline-none font-semibold transition-all"
-                      />
+                  {resetStep === 'email' ? (
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">Account Email Address *</label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-teal-400" />
+                        <input
+                          type="email"
+                          required
+                          value={resetEmail}
+                          onChange={(e) => setResetEmail(e.target.value)}
+                          placeholder="yourname@example.com"
+                          className="w-full pl-9 pr-4 py-2.5 bg-teal-950/80 border border-teal-850 focus:border-amber-400 rounded-xl text-xs text-white placeholder:text-teal-600 outline-none font-semibold transition-all"
+                        />
+                      </div>
                     </div>
-                  </div>
+                                    ) : resetStep === 'code' ? (
+                    <>
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">6-Digit Code *</label>
+                        <div className="relative">
+                          <KeyRound className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-teal-400" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            required
+                            maxLength={6}
+                            value={resetOtp}
+                            onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, ''))}
+                            placeholder="000000"
+                            className="w-full pl-9 pr-4 py-2.5 bg-teal-950/80 border border-teal-850 focus:border-amber-400 rounded-xl text-xs text-white placeholder:text-teal-600 outline-none font-semibold tracking-[0.45em] text-center transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          disabled={resendIn > 0 || loading}
+                          onClick={() => handleRequestOtp()}
+                          className="text-[11px] text-teal-400 hover:text-amber-300 font-bold underline disabled:opacity-50 disabled:no-underline bg-transparent border-0 cursor-pointer p-0"
+                        >
+                          {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">New Password *</label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-teal-400" />
+                          <input
+                            type={showResetPw ? 'text' : 'password'}
+                            required
+                            value={resetNewPw}
+                            onChange={(e) => setResetNewPw(e.target.value)}
+                            placeholder="Enter your new password"
+                            className="w-full pl-9 pr-10 py-2.5 bg-teal-950/80 border border-teal-850 focus:border-amber-400 rounded-xl text-xs text-white placeholder:text-teal-600 outline-none font-semibold transition-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetPw(!showResetPw)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-teal-400 hover:text-amber-400 p-1 bg-transparent border-0 cursor-pointer transition-colors"
+                            title={showResetPw ? 'Hide password' : 'Show password'}
+                          >
+                            {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">Confirm New Password *</label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-teal-400" />
+                          <input
+                            type={showResetConfirmPw ? 'text' : 'password'}
+                            required
+                            value={resetConfirmPw}
+                            onChange={(e) => setResetConfirmPw(e.target.value)}
+                            placeholder="Re-enter your new password"
+                            className="w-full pl-9 pr-10 py-2.5 bg-teal-950/80 border border-teal-850 focus:border-amber-400 rounded-xl text-xs text-white placeholder:text-teal-600 outline-none font-semibold transition-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetConfirmPw(!showResetConfirmPw)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-teal-400 hover:text-amber-400 p-1 bg-transparent border-0 cursor-pointer transition-colors"
+                            title={showResetConfirmPw ? 'Hide password' : 'Show password'}
+                          >
+                            {showResetConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-teal-900/60 bg-teal-950/50 px-4 py-3">
+                        <p className="text-[11px] font-black uppercase tracking-wider text-teal-300 mb-2">Your password must include</p>
+                        <ul className="space-y-1.5">
+                          {resetPwChecks.map((c) => (
+                            <li key={c.label} className={`flex items-center gap-2 text-xs font-bold transition-colors duration-300 ${c.met ? 'text-emerald-400' : 'text-teal-700'}`}>
+                              <span className={`grid place-items-center w-[18px] h-[18px] rounded-full border-2 shrink-0 transition-colors duration-300 ${c.met ? 'bg-emerald-500 border-emerald-500' : 'border-teal-800 bg-transparent'}`}>
+                                {c.met && <Check className="w-3 h-3 text-teal-950" strokeWidth={3.5} />}
+                              </span>
+                              {c.label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </>
+                  )}
 
                   <button
                     type="submit"
                     disabled={loading}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-xl text-xs transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer border-0 uppercase tracking-wider disabled:opacity-60"
                   >
-                    <span>{loading ? 'Sending Reset Email...' : 'Send Password Reset Link'}</span>
+                    <span>
+                      {loading
+                        ? resetStep === 'email'
+                          ? 'Sending Code...'
+                          : resetStep === 'code'
+                            ? 'Verifying Code...'
+                            : 'Changing Password...'
+                        : resetStep === 'email'
+                          ? 'Request OTP'
+                          : resetStep === 'code'
+                            ? 'Verify Code'
+                            : 'Change Password'}
+                    </span>
                   </button>
 
                   <div className="text-center pt-2">
                     <button
                       type="button"
                       onClick={() => {
-                        setIsResetMode(false);
+                        if (resetStep === 'code') {
+                          setResetStep('email');
+                          setResetOtp('');
+                        } else if (resetStep === 'password') {
+                          setResetStep('code');
+                          setResetNewPw('');
+                          setResetConfirmPw('');
+                        } else {
+                          setIsResetMode(false);
+                        }
                         setError('');
-                        setResetSuccess('');
                       }}
                       className="text-xs text-teal-400 hover:text-white font-bold underline bg-transparent border-0 cursor-pointer p-0"
                     >
-                      ← Back to Sign In
+                      {resetStep === 'email' ? '← Back to Sign In' : resetStep === 'code' ? '← Use a different email' : '← Back to code'}
                     </button>
                   </div>
                 </form>
               ) : (
                 /* SIGN IN FORM & GOOGLE AUTH */
                 <div className="space-y-4">
-                  {/* Primary Google Auth Button (First Option) */}
-                  <button
-                    type="button"
-                    onClick={handleGoogleLogin}
-                    disabled={loading}
-                    className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-xl text-xs transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2.5 cursor-pointer border-0 uppercase tracking-wider hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
-                    id="login_google_btn"
-                  >
-                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                      <path fill="#EA4335" d="M12 5.04c1.64 0 3.11.56 4.27 1.67l3.19-3.19C17.51 1.7 14.99 1 12 1 7.35 1 3.4 3.65 1.5 7.5l3.79 2.94C6.18 7.37 8.86 5.04 12 5.04z" />
-                      <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.44c-.28 1.48-1.12 2.73-2.38 3.58l3.71 2.88c2.17-2 3.42-4.94 3.42-8.61z" />
-                      <path fill="#FBBC05" d="M5.29 14.83a7.19 7.19 0 0 1 0-4.57L1.5 7.32a11.95 11.95 0 0 0 0 10.37l3.79-2.86z" />
-                      <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.92l-3.71-2.88c-1.03.69-2.35 1.1-4.25 1.1-3.14 0-5.82-2.33-6.71-5.46L1.5 16.29C3.4 20.15 7.35 23 12 23z" />
-                    </svg>
-                    <span>{loading ? 'Connecting Google...' : 'Sign In with Google (Recommended)'}</span>
-                  </button>
-
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-teal-900/60"></div>
-                    <span className="flex-shrink mx-3 text-[10px] uppercase font-black text-teal-500">Or sign in with Email</span>
-                    <div className="flex-grow border-t border-teal-900/60"></div>
-                  </div>
-
-                  <form onSubmit={handleEmailSignIn} className="space-y-3.5">
+                                    <form onSubmit={handleEmailSignIn} className="space-y-3.5">
                     <div>
                       <label className="block text-[11px] font-black uppercase tracking-wider text-teal-300 mb-1">Email Address</label>
                       <div className="relative">
@@ -473,6 +802,12 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                           type="button"
                           onClick={() => {
                             setIsResetMode(true);
+                            setResetStep('email');
+                            setResetOtp('');
+                            setResetNewPw('');
+                            setResetConfirmPw('');
+                            setShowResetPw(false);
+                            setShowResetConfirmPw(false);
                             setError('');
                             setResetSuccess('');
                             if (signInEmail) setResetEmail(signInEmail);
@@ -509,26 +844,33 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                       className="w-full py-3 bg-slate-900 hover:bg-slate-850 text-white border border-teal-800/80 font-black rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-60"
                       id="login_email_signin_btn"
                     >
-                      <span>{loading ? 'Signing In...' : 'Sign In with Email & Password'}</span>
+                      <span>{loading ? 'Signing In...' : 'Sign In'}</span>
                     </button>
                   </form>
 
-                  <div className="text-center pt-3 border-t border-teal-900/40">
-                    <p className="text-[11px] text-teal-400 font-semibold">
-                      Don't have an account?{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          navigate('/waitingonboarding');
-                        }}
-                        className="text-amber-400 hover:text-amber-300 font-black underline bg-transparent border-0 cursor-pointer p-0 ml-1 inline-flex items-center gap-1"
-                        id="login_signup_redirect_btn"
-                      >
-                        Start Guided Onboarding <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </p>
+                  <div className="relative flex py-1 items-center">
+                    <div className="flex-grow border-t border-teal-900/60"></div>
+                    <span className="flex-shrink mx-3 text-[10px] uppercase font-black text-teal-500">Or sign in with Google</span>
+                    <div className="flex-grow border-t border-teal-900/60"></div>
                   </div>
+
+                  {/* Google Auth Button (below the email & password login) */}
+<button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={googleLoading}
+                    className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-xl text-xs transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2.5 cursor-pointer border-0 uppercase tracking-wider hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
+                    id="login_google_btn"
+                  >
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                      <path fill="#EA4335" d="M12 5.04c1.64 0 3.11.56 4.27 1.67l3.19-3.19C17.51 1.7 14.99 1 12 1 7.35 1 3.4 3.65 1.5 7.5l3.79 2.94C6.18 7.37 8.86 5.04 12 5.04z" />
+                      <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.44c-.28 1.48-1.12 2.73-2.38 3.58l3.71 2.88c2.17-2 3.42-4.94 3.42-8.61z" />
+                      <path fill="#FBBC05" d="M5.29 14.83a7.19 7.19 0 0 1 0-4.57L1.5 7.32a11.95 11.95 0 0 0 0 10.37l3.79-2.86z" />
+                      <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.92l-3.71-2.88c-1.03.69-2.35 1.1-4.25 1.1-3.14 0-5.82-2.33-6.71-5.46L1.5 16.29C3.4 20.15 7.35 23 12 23z" />
+                    </svg>
+                    <span>{googleLoading ? 'Connecting Google...' : 'Sign In with Google'}</span>
+                  </button>
+
                 </div>
               )}
             </motion.div>
