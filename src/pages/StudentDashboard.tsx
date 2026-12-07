@@ -6127,7 +6127,16 @@ export default function StudentDashboard() {
         if (!isAdv) {
           const slot: any = userProfile?.beginnerEnrollment;
           const slotBlocks = !!slot && !!slot.courseId && slot.courseId !== cId && !slot.completed;
-          if (!isRegistered && (!hasCompletedFirstCourse || slotBlocks)) {
+          // One-free-course-at-a-time applies to BEGINNER courses only. Key
+          // the guard on an unfinished registered beginner course, not on any
+          // registered course: a paid Advanced/Masterclass student (no
+          // beginner course registered) must still be able to open a free
+          // beginner course with the beginner passcode.
+          const hasUnfinishedBeginner = registeredCoursesList.some((r) => {
+            const paid = r?.tier === 'advanced' || r?.tier === 'masterclass' || r?.level === 'Advanced' || r?.level === 'Masterclass';
+            return !paid && !isCourseCompleted(userProfile, r);
+          });
+          if (!isRegistered && (hasUnfinishedBeginner || slotBlocks)) {
             showCiyaToast("Access Restricted: You must fully complete your current free (Beginner) course 100% before enrolling in another Beginner course. Paid courses are not affected.");
             return;
           }
