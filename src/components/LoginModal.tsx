@@ -7,7 +7,7 @@ import { auth, db, safeGetItem, safeSetItem } from '../firebase';
 import BrandingLogo from './BrandingLogo';
 import { signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
 import InstallGuide from './InstallGuide';
-import { isMobileBrowser } from '../utils/courseServer';
+import { fetchAppAccessGate, isMobileBrowser } from '../utils/courseServer';
 import { useIntakeRoute } from '../hooks/useIntakeRoute';
 import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
 
@@ -131,11 +131,18 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
           const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
           const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
           if (!isAdmin && isMobileBrowser()) {
-            await signOut(auth);
-            // Phone browser: the app is the only way to sign in. Show the
-            // install guide right here instead of a bare error.
-            setShowInstallGuide(true);
-            return;
+            // The admin's App-Only Course Access toggle decides: ON keeps
+            // phones on the installed app, OFF lets them sign in on the web
+            // like desktop.
+            let enforced = true;
+            try { enforced = await fetchAppAccessGate(); } catch { /* unknown stays enforced */ }
+            if (enforced) {
+              await signOut(auth);
+              // Phone browser: the app is the only way to sign in. Show the
+              // install guide right here instead of a bare error.
+              setShowInstallGuide(true);
+              return;
+            }
           }
         }
 
@@ -460,11 +467,18 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
           const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
           const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
           if (!isAdmin && isMobileBrowser()) {
-            await signOut(auth);
-            // Phone browser: the app is the only way to sign in. Show the
-            // install guide right here instead of a bare error.
-            setShowInstallGuide(true);
-            return;
+            // The admin's App-Only Course Access toggle decides: ON keeps
+            // phones on the installed app, OFF lets them sign in on the web
+            // like desktop.
+            let enforced = true;
+            try { enforced = await fetchAppAccessGate(); } catch { /* unknown stays enforced */ }
+            if (enforced) {
+              await signOut(auth);
+              // Phone browser: the app is the only way to sign in. Show the
+              // install guide right here instead of a bare error.
+              setShowInstallGuide(true);
+              return;
+            }
           }
         }
 

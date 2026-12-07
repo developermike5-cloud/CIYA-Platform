@@ -34,7 +34,7 @@ import { safeStorage } from '../utils/safeStorage';
 import { supabase, getStoragePublicUrl } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { coursesStore } from '../utils/coursesStore';
-import { fetchServerCourseGated, isCourseHydrated, isRunningAsPwa, isMobileBrowser } from '../utils/courseServer';
+import { fetchServerCourseGated, isCourseHydrated, isRunningAsPwa, isMobileBrowser, refreshAppGate } from '../utils/courseServer';
 import InstallGuide from '../components/InstallGuide';
 import { initUserPresence } from '../services/buzzRtdbService';
 import { fetchCourseStats, CourseStatsEntry } from '../utils/courseServer';
@@ -4649,11 +4649,20 @@ export default function StudentDashboard() {
     return !safeStorage.getItem('ciya_cached_user');
   });
 
-  // App-only enforcement on phones: the course portal lives inside the
-  // installed CIYA app, so a phone browser never renders the dashboard, with
-  // the toggle on or off. Desktop browsers and the installed app keep full
+  // App-only enforcement on phones: while the admin's App-Only Course Access
+  // toggle is ON the course portal lives inside the installed CIYA app, so a
+  // phone browser never renders the dashboard. With the toggle OFF the web is
+  // open to phones too. Desktop browsers and the installed app keep full
   // access.
-  const webBlocked = !isRunningAsPwa() && isMobileBrowser();
+  const [webBlocked, setWebBlocked] = useState(!isRunningAsPwa() && isMobileBrowser());
+
+  useEffect(() => {
+    if (!isRunningAsPwa() && isMobileBrowser()) {
+      refreshAppGate()
+        .then((enforced) => setWebBlocked(enforced))
+        .catch(() => { /* unknown stays enforced */ });
+    }
+  }, []);
 
   // Back-button guard: a pending first-login can never land on this dashboard
   useEffect(() => {
