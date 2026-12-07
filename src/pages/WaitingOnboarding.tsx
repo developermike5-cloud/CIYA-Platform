@@ -273,7 +273,6 @@ export default function WaitingOnboarding() {
 *🎯 COMMITMENT & GOALS:*
 • *Target Goal:* ${data.goal || 'N/A'}
 • *Commitment:* ${data.availability || 'N/A'}
-• *Registration Code:* ${data.myReferralCode || ''}
 
 _Action: Please review my CIY Academy application. Thank you!_`;
     return `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`;
