@@ -1099,6 +1099,16 @@ function isDayUnlockedUnified(
 ) {
   if (isAdmin) return true;
 
+  // Per-student manual unlock override (admin: student detail panel toggles).
+  // A true value force-unlocks the day for THIS student only, bypassing the
+  // year-badge gate, manual course locks and the preceding-day assignment rule.
+  if (courseId && userProfile?.manualDayUnlock && typeof userProfile.manualDayUnlock === 'object') {
+    const perStudent = userProfile.manualDayUnlock[courseId];
+    if (perStudent && (perStudent[di] === true || perStudent[String(di)] === true)) {
+      return true;
+    }
+  }
+
   // Determine student's existing progress or organic unlocking for this day di
   const hasSubmissionsForThisDay = dbSubmissions.some((sub: any) => sub.dayIndex >= di);
   const dayVideos = days[di]?.videos || [];
@@ -1281,6 +1291,12 @@ function isLessonUnlockedUnified(
   // 1. Check if the day di is unlocked on a day-level
   const isDayUnlocked = isDayUnlockedUnified(di, days, completedKeys, dbSubmissions, isAdmin, isCloned, userProfile, courseId, appSettings);
   if (!isDayUnlocked) return false;
+
+  // Per-student manual day unlock also bypasses the within-day quiz gates
+  const manualDayKey = userProfile?.manualDayUnlock?.[courseId || ''];
+  if (manualDayKey && (manualDayKey[di] === true || manualDayKey[String(di)] === true)) {
+    return true;
+  }
 
   // If quizzes are bypassed globally, return true immediately!
   if (appSettings?.quizzesOverrideMode === 'bypassed') {
