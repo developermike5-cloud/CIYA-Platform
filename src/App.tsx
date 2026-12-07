@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { isMobileBrowser } from './utils/courseServer';
+import { fetchAppAccessGate, isMobileBrowser } from './utils/courseServer';
 import Home from './pages/Home';
 import StudentDashboard from './pages/StudentDashboard';
 import AdminLayout from './pages/admin/AdminLayout';
@@ -119,7 +119,18 @@ function AppContent() {
       // website. Desktop browsers and the installed app resume normally.
       const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
       if (savedPath.startsWith('/dashboard') && isMobileBrowser() && !isStandaloneApp) {
-        safeStorage.removeItem('ciya_last_visited_path');
+        // A phone browser only skips the dashboard while the admin's
+        // App-Only Course Access toggle is ON; with it OFF the web is open
+        // to phones too.
+        void (async () => {
+          let enforced = true;
+          try { enforced = await fetchAppAccessGate(); } catch { /* unknown stays enforced */ }
+          if (enforced) {
+            safeStorage.removeItem('ciya_last_visited_path');
+          } else {
+            navigate(savedPath, { replace: true });
+          }
+        })();
         return;
       }
 

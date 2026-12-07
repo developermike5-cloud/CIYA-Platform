@@ -7,7 +7,7 @@ import { auth, db, safeGetItem, safeSetItem } from '../firebase';
 import BrandingLogo from './BrandingLogo';
 import { signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
 import InstallGuide from './InstallGuide';
-import { isMobileBrowser } from '../utils/courseServer';
+import { fetchAppAccessGate, isMobileBrowser } from '../utils/courseServer';
 import { useIntakeRoute } from '../hooks/useIntakeRoute';
 import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
 
@@ -122,21 +122,27 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       const user = result.user;
 
       if (user) {
-        // The web app is admin-only: students sign in inside the installed CIYA app.
+        // Only PHONE browsers are refused: the installed CIYA app is the only
+        // way students sign in there. Desktop browsers keep normal student
+        // login on the web (only mobile is blocked on the web), and the
+        // installed app is unaffected.
         const inPwa = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
         if (!inPwa) {
           const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
           const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
-          if (!isAdmin) {
-            await signOut(auth);
-            if (isMobileBrowser()) {
+          if (!isAdmin && isMobileBrowser()) {
+            // The admin's App-Only Course Access toggle decides: ON keeps
+            // phones on the installed app, OFF lets them sign in on the web
+            // like desktop.
+            let enforced = true;
+            try { enforced = await fetchAppAccessGate(); } catch { /* unknown stays enforced */ }
+            if (enforced) {
+              await signOut(auth);
               // Phone browser: the app is the only way to sign in. Show the
               // install guide right here instead of a bare error.
               setShowInstallGuide(true);
-            } else {
-              setError('Students sign in through the CIYA app. Open the installed app on your phone to log in.');
+              return;
             }
-            return;
           }
         }
 
@@ -452,21 +458,27 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
       const user = result.user;
 
       if (user) {
-        // The web app is admin-only: students sign in inside the installed CIYA app.
+        // Only PHONE browsers are refused: the installed CIYA app is the only
+        // way students sign in there. Desktop browsers keep normal student
+        // login on the web (only mobile is blocked on the web), and the
+        // installed app is unaffected.
         const inPwa = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
         if (!inPwa) {
           const adminSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
           const isAdmin = !!adminSnap?.exists() || user.email?.toLowerCase() === 'developermike5@gmail.com';
-          if (!isAdmin) {
-            await signOut(auth);
-            if (isMobileBrowser()) {
+          if (!isAdmin && isMobileBrowser()) {
+            // The admin's App-Only Course Access toggle decides: ON keeps
+            // phones on the installed app, OFF lets them sign in on the web
+            // like desktop.
+            let enforced = true;
+            try { enforced = await fetchAppAccessGate(); } catch { /* unknown stays enforced */ }
+            if (enforced) {
+              await signOut(auth);
               // Phone browser: the app is the only way to sign in. Show the
               // install guide right here instead of a bare error.
               setShowInstallGuide(true);
-            } else {
-              setError('Students sign in through the CIYA app. Open the installed app on your phone to log in.');
+              return;
             }
-            return;
           }
         }
 

@@ -6,7 +6,7 @@ import BrandingLogo from '../components/BrandingLogo';
 import LoginModal from '../components/LoginModal';
 import InstallGuide from '../components/InstallGuide';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { fetchAppAccessGate, isMobileBrowser, isRunningAsPwa } from '../utils/courseServer';
+import { refreshAppGate, isMobileBrowser, isRunningAsPwa } from '../utils/courseServer';
 import InteractiveTemplatesSphere from '../components/InteractiveTemplatesSphere';
 import { Star, X } from 'lucide-react';
 import { auth, db } from '../firebase';
@@ -143,9 +143,18 @@ function Navbar({ onOpenLogin, onInstall }: { onOpenLogin: () => void; onInstall
     </>
   );
 
-  // Phones browse the site in a browser: the header button installs the app
-  // instead of logging in.
-  const phoneInstall = !isRunningAsPwa() && isMobileBrowser();
+  // Phones browse the site in a browser: while the admin's App-Only Course
+  // Access toggle is ON the header button installs the app instead of
+  // logging in; with the toggle OFF phones get the Login button like desktop.
+  const [phoneInstall, setPhoneInstall] = useState(!isRunningAsPwa() && isMobileBrowser());
+
+  useEffect(() => {
+    if (!isRunningAsPwa() && isMobileBrowser()) {
+      refreshAppGate()
+        .then((enforced) => setPhoneInstall(enforced))
+        .catch(() => { /* unknown stays enforced */ });
+    }
+  }, []);
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
@@ -159,7 +168,7 @@ function Navbar({ onOpenLogin, onInstall }: { onOpenLogin: () => void; onInstall
 
         <nav aria-label="Main" className="hidden md:flex items-center gap-[34px] text-sm font-medium text-teal-200">
           {navLinks}
-          {user && (isRunningAsPwa() || !isMobileBrowser() || user.email?.toLowerCase() === 'developermike5@gmail.com') ? (
+          {user && (isRunningAsPwa() || !phoneInstall || user.email?.toLowerCase() === 'developermike5@gmail.com') ? (
             <Link to="/dashboard" className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-full text-xs shadow-lg shadow-amber-500/10 transition-all cursor-pointer">
               My Dashboard
             </Link>
@@ -304,7 +313,7 @@ export default function Home() {
   const handleLoginClick = async () => {
     if (!isRunningAsPwa() && isMobileBrowser()) {
       try {
-        const enforced = await fetchAppAccessGate();
+        const enforced = await refreshAppGate();
         if (enforced) { setShowInstallGuide(true); return; }
       } catch { /* fall through to the normal login page */ }
     }
@@ -357,6 +366,27 @@ export default function Home() {
           } catch (err) {
             console.warn("Home component user profile lookup failed gracefully:", err);
           }
+        } else {
+          // Phone browser: with the App-Only Course Access toggle OFF the
+          // web is open to phones too, so the session may open the dashboard
+          // like on desktop. With it ON the landing page stays.
+          void (async () => {
+            let enforced = true;
+            try { enforced = await refreshAppGate(); } catch { /* unknown stays enforced */ }
+            if (enforced) return;
+            try {
+              const docSnap = await getDoc(doc(db, 'users', user.uid));
+              if (docSnap.exists()) {
+                if (docSnap.data()?.passwordChangeRequired === true) {
+                  navigate('/change-password');
+                } else {
+                  navigate('/dashboard');
+                }
+              }
+            } catch (err) {
+              console.warn("Home component user profile lookup failed gracefully:", err);
+            }
+          })();
         }
       }
     });

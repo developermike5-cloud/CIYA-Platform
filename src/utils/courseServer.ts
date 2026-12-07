@@ -397,3 +397,25 @@ export async function fetchAppAccessGate(): Promise<boolean> {
     return false;
   }
 }
+
+// Latest known state of the admin's App-Only Course Access toggle. null means
+// not fetched yet; an unfetched gate is treated as enforced (phones blocked),
+// the historic default, until a fetch proves otherwise.
+let appGateEnforced: boolean | null = null;
+
+export function setAppGateEnforced(v: boolean): void {
+  appGateEnforced = v;
+}
+
+// Fetch the toggle and cache it. Returns true when app-only access is ON.
+export async function refreshAppGate(): Promise<boolean> {
+  const v = await fetchAppAccessGate();
+  appGateEnforced = v;
+  return v;
+}
+
+// Sync read of the last known gate state: a phone browser is blocked only
+// while the admin's App-Only Course Access toggle is ON (or still unknown).
+export function isPhoneWebBlocked(): boolean {
+  return !isRunningAsPwa() && isMobileBrowser() && appGateEnforced !== false;
+}
