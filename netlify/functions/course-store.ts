@@ -203,7 +203,7 @@ async function patchDocFields(
   if (!res.ok) throw new Error(`firestore write ${path} failed (${res.status})`);
 }
 
-type AccessGateResult = { ok: boolean; error?: string; codeType?: "ciya" | "beginner" | "advanced"; boundCourseId?: string };
+type AccessGateResult = { ok: boolean; error?: string; codeType?: "ciya" | "beginner" | "advanced"; boundCourseId?: string; legacy?: boolean };
 
 function isAdvancedTierCourse(course: any): boolean {
   const tier = String(course?.tier || "").toLowerCase();
@@ -237,7 +237,9 @@ async function checkCourseAccessGate(
   const profile = user || {};
   if (!codeDoc || !codeDoc.ciyaCode) {
     // Legacy student: registered before the CIYA access-code flow existed.
-    return { ok: true };
+    // legacy:true tells callers that this pass came from the legacy branch,
+    // not from a verified code, so they can keep legacy-only restrictions.
+    return { ok: true, legacy: true };
   }
   const ciyaCode = String(codeDoc.ciyaCode || "");
   const firstCourseId = String(codeDoc.usedForCourseId || "");
@@ -691,11 +693,31 @@ async function handler(event: any) {
           return json(403, { error: "app-only-required" });
         }
       }
+      let reg: StudentRegistration | null = null;
+      let registered = true;
       if (!admin) {
-        const reg = await getStudentRegistration(projectId, databaseId, caller.uid);
-        const registered = isStudentRegisteredForCourse(reg, courseId, course);
+        reg = await getStudentRegistration(projectId, databaseId, caller.uid);
+        registered = isStudentRegisteredForCourse(reg, courseId, course);
         if (!registered) {
-          return json(403, { error: "not registered for this course" });
+          // Revoked access stays a hard denial: the admin removed this student
+          // from the course, so no access code may reopen it here.
+          const revoked = reg.revokedCourseIds.some((x: string) => {
+            const v = String(x || "").trim().toLowerCase();
+            return (
+              v === String(courseId || "").trim().toLowerCase() ||
+              (course?.id && v === String(course.id).trim().toLowerCase()) ||
+              (course?.title && v === String(course.title).trim().toLowerCase())
+            );
+          });
+          if (revoked) {
+            return json(403, { error: "not registered for this course" });
+          }
+          // Otherwise, not being registered no longer refuses outright: the
+          // access gate below decides. The student's own CIYA code opens only
+          // the course it is bound to, and a rotating classroom passcode
+          // unlocks courses of its tier, so a paid Advanced/Masterclass student
+          // who never onboarded can open a free beginner course with the
+          // beginner passcode.
         }
       }
       if (!course) {
@@ -714,6 +736,12 @@ async function handler(event: any) {
         );
         if (!gate.ok) {
           return json(403, { error: gate.error || "access-code-required", codeType: gate.codeType });
+        }
+        if (gate.legacy && !registered) {
+          // Legacy students (no accessCodes document) keep the old behavior:
+          // with no registration record there is nothing an access code can
+          // unlock for them here.
+          return json(403, { error: "not registered for this course" });
         }
       }
       return json(200, { ok: true, course });
