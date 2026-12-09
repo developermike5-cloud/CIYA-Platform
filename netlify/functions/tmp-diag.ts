@@ -53,6 +53,50 @@ export default async (req: Request) => {
     const sa = loadServiceAccount();
     const token = await getAccessToken(SCOPES);
     const H = { Authorization: `Bearer ${token}` };
+    // Student lookup mode: ?uid=<uid>&email=<email> (read-only diagnostics)
+    const qUid = new URL(req.url).searchParams.get("uid");
+    const qEmail = new URL(req.url).searchParams.get("email");
+    if (qUid || qEmail) {
+      const o: any = {};
+      const g2 = (v: any) => g(v);
+      if (qUid) {
+        for (const col of ["users", "accessCodes"]) {
+          const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/${col}/${encodeURIComponent(qUid)}`, { headers: H }).then((x) => x.json());
+          if (r.error) o[col] = { exists: false, status: r.error.code };
+          else {
+            const flat: any = {};
+            for (const k of Object.keys(r.fields || {})) flat[k] = g2(r.fields[k]);
+            o[col] = { exists: true, fields: flat };
+          }
+        }
+      }
+      if (qEmail) {
+        const uq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
+          method: "POST",
+          headers: { ...H, "Content-Type": "application/json" },
+          body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users", allDescendants: true }], where: { fieldFilter: { field: { fieldPath: "email" }, op: "EQUAL", value: { stringValue: qEmail } } }, limit: 5 } }),
+        }).then((x) => x.json());
+        o.userDocsByEmail = (Array.isArray(uq) ? uq : []).filter((x: any) => x.document).map((x: any) => {
+          const flat: any = {};
+          for (const k of Object.keys(x.document.fields || {})) flat[k] = g2(x.document.fields[k]);
+          return { id: x.document.name.split("/").pop(), fields: flat };
+        });
+        if (uq.error) o.userDocsByEmailError = uq.error;
+        // Firebase Auth account existence (admin REST). Minimal fields only.
+        const lk = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup", {
+          method: "POST",
+          headers: { ...H, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: [qEmail] }),
+        }).then((x) => x.json());
+        if (lk.error) o.authLookup = { status: lk.error.code, message: lk.error.message };
+        else if (!lk.users?.length) o.authLookup = { exists: false };
+        else {
+          const u = lk.users[0];
+          o.authLookup = { exists: true, localId: u.localId, email: u.email, emailVerified: u.emailVerified, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, disabled: !!u.disabled };
+        }
+      }
+      return new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
+    }
     const out: any = {};
 
     // Latest deployed rulesets: dump services so nothing is mis-filtered.
