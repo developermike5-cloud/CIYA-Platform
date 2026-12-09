@@ -99,6 +99,75 @@ export default async (req: Request) => {
     }
     const out: any = {};
 
+    // Read-only legacy sweep: users missing registration fields and/or an
+    // accessCodes doc (profiles created before the onboarding redesign).
+    const uUrl = new URL(req.url);
+    if (uUrl.searchParams.get("sweep") === "legacy") {
+      const t0 = Date.now();
+      const uq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
+        method: "POST",
+        headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users" }], limit: 1000 } }),
+      }).then(r => r.json()) as any;
+      if (uq.error) return new Response(JSON.stringify({ error: uq.error }), { status: 500, headers: { "content-type": "application/json" } });
+      const rows = (Array.isArray(uq) ? uq : []).filter((x: any) => x.document);
+      const flagged: any[] = [];
+      const allNonAdmin: string[] = [];
+      const byUid: Record<string, any> = {};
+      let admins = 0;
+      for (const row of rows) {
+        const d = row.document;
+        const uid = String(d.name || "").split("/").pop();
+        const f = d.fields || {};
+        if (f.isAdmin?.booleanValue === true) { admins++; continue; }
+        allNonAdmin.push(uid);
+        const email = g(f.email), cohort = g(f.cohort), ct = g(f.courseType), os = g(f.onboardingStatus);
+        const missing: string[] = [];
+        if (!email) missing.push("email");
+        if (!cohort) missing.push("cohort");
+        if (!ct) missing.push("courseType");
+        if (!os) missing.push("onboardingStatus");
+        if (missing.length) {
+          const e: any = {
+            uid, name: g(f.fullName) || null, email: email || null, whatsapp: g(f.whatsapp) || null,
+            cohort: cohort || null, courseType: ct || null, approvalStatus: g(f.approvalStatus) || null,
+            missing, hasAccessCodes: null, ciyaCode: null,
+          };
+          flagged.push(e);
+          byUid[uid] = e;
+        }
+      }
+      const base = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents`;
+      const check = async (uid: string, isFlagged: boolean) => {
+        const r = await fetch(`${base}/accessCodes/${encodeURIComponent(uid)}`, { headers: H }).then(x => x.json()) as any;
+        const has = !r.error && r.fields && r.fields.ciyaCode;
+        if (isFlagged) {
+          byUid[uid].hasAccessCodes = !!has;
+          if (has) byUid[uid].ciyaCode = g(r.fields.ciyaCode);
+        }
+        return { uid, has: !!has };
+      };
+      let codeChecked = 0;
+      let timedOut = false;
+      for (let i = 0; i < allNonAdmin.length && !timedOut; i += 12) {
+        const batch = allNonAdmin.slice(i, i + 12);
+        await Promise.all(batch.map(async (uid) => {
+          await check(uid, uid in byUid);
+          codeChecked++;
+        }));
+        if (Date.now() - t0 > 8000) timedOut = true;
+      }
+      const noCodeUnflagged = timedOut ? null : allNonAdmin.filter(uid => {
+        const e = flagged.find(f => f.uid === uid);
+        return !(e && e.hasAccessCodes);
+      }).length;
+      return new Response(JSON.stringify({
+        totalUsers: rows.length, admins, flaggedCount: flagged.length,
+        flagged, codeChecksRun: codeChecked, codeChecksTimedOut: timedOut,
+        nonAdminsWithoutAccessCodes: noCodeUnflagged,
+      }, null, 1), { headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });
+    }
+
     // Latest deployed rulesets: dump services so nothing is mis-filtered.
     const rsList = await fetch(`https://firebaserules.googleapis.com/v1/projects/${sa.project_id}/rulesets?pageSize=25`, { headers: H }).then(r => r.json()) as any;
     if (rsList.error) out.rulesListError = rsList.error;
