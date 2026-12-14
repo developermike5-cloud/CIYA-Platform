@@ -61,7 +61,9 @@ export function buildExpressClone(course: Course): Course {
   return {
     ...course,
     id: `${course.id}-express`,
-    title: `${course.title} (Express)`,
+    // No '(Express)' suffix: students must never see the word 'express'.
+    // The admin list tells the two apart via the Express duration badge.
+    title: course.title,
     durationMode: 'express',
     isCloned: true,
     clonedFromId: course.id,

@@ -2290,7 +2290,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
         }
       }
 
-      showToast(`Successfully enrolled in ${track === 'express' ? 'Express Track (3 Days)' : 'Standard Track (5 Days)'}! 🚀`);
+      showToast(track === 'express' ? `Successfully enrolled in ${expressClone?.title || 'your next course'}! 🚀` : `Successfully enrolled in Standard Track (5 Days)! 🚀`);
       setShowTrackSelectionModal(false);
       updateParams({ syllabus: 'false', assignment: 'false' });
     } catch (e: any) {
@@ -2979,7 +2979,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                     ? 'bg-teal-50 text-teal-700 border-teal-200' 
                     : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                 }`}>
-                  {isExpress ? '⚡ Express Track (3 Days)' : '📚 Standard Track (5 Days)'}
+                  {isExpress ? '⚡ Self-Paced (3 Modules)' : '📚 Standard Track (5 Days)'}
                 </span>
               )}
             </div>
@@ -4194,7 +4194,7 @@ function CourseCard({ course, isLocked, onSelect, userProfile, isEnrolled, curre
                 ? 'bg-teal-50 text-teal-700 border border-teal-200/50' 
                 : 'bg-indigo-50 text-indigo-700 border border-indigo-200/50'
             }`}>
-              <span>{(progressStore.durationMode || course.durationMode || 'standard') === 'express' ? '⚡ Express Track' : '📚 Standard Track'}</span>
+              <span>{(progressStore.durationMode || course.durationMode || 'standard') === 'express' ? '⚡ Self-Paced' : '📚 Standard Track'}</span>
             </span>
           )}
         </div>
