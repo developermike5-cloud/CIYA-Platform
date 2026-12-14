@@ -1,5 +1,6 @@
 /** TEMPORARY diagnostic: live Firestore ruleset + recent notifications + admins docs. GET only. */
 import crypto from "crypto";
+import { certIdFor, issueCertificate } from "./_certShared";
 
 const FIRESTORE_DB = process.env.FIRESTORE_DATABASE_ID || "ai-studio-1aaee609-a922-43e7-9568-0b675490ff78";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -171,6 +172,65 @@ export default async (req: Request) => {
         sentNotDone,
         noCompletedAt: noCompletedAt.slice(0, 25),
       }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
+    // Certificate sweep: ?sweep=certs lists every standard-course completion
+    // and whether its certificate exists; &run=1 issues the missing ones
+    // (same deterministic codes the daily congrats sweep uses, so this is an
+    // idempotent backfill and never duplicates).
+    const cUrl = new URL(req.url);
+    if (cUrl.searchParams.get("sweep") === "certs") {
+      const run = cUrl.searchParams.get("run") === "1";
+      const cq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
+        method: "POST",
+        headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users" }], limit: 1000 } }),
+      }).then((r) => r.json()) as any;
+      const adm = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/admins?pageSize=1000`, { headers: H }).then((r) => r.json()) as any;
+      const adminIds = new Set<string>(((adm.documents || []) as any[]).map((d: any) => String(d.name || "").split("/").pop()).filter(Boolean));
+      const COURSE_TITLES: Record<string, string> = {
+        najnq9llx: "Building a Professional Portfolio Website",
+        psw96tm5o: "Building a Converting Landing Page",
+        qlpspor4hm: "Premium E-commerce Website Development",
+        "advanced-ai-mastery": "CIYA Advance Website Fullstack course",
+      };
+      const issued: any[] = [];
+      const skipped: any[] = [];
+      const existing: any[] = [];
+      let issuedCount = 0;
+      for (const row of Array.isArray(cq) ? cq : []) {
+        const d = row.document;
+        if (!d) continue;
+        const uid = String(d.name || "").split("/").pop();
+        if (!uid || adminIds.has(uid)) continue;
+        const f = d.fields || {};
+        if (["admin", "super_admin", "superadmin"].includes(String(f.role?.stringValue || ""))) continue;
+        if (String(f.email?.stringValue || "").toLowerCase() === "developermike5@gmail.com") continue;
+        const reg = (f.registeredCourses?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        const override = (f.completedCoursesOverride?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        const scanIds = Array.from(new Set([...reg, ...Object.keys(f.progress?.mapValue?.fields || {})])).filter(
+          (cid) => override.includes(cid) || Boolean(f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields?.completedAt),
+        );
+        for (const cid of scanIds) {
+          const courseName = COURSE_TITLES[cid] || "";
+          const certId = courseName ? certIdFor(uid, cid) : "";
+          const base = { uid, name: String(f.fullName?.stringValue || f.name?.stringValue || "").trim(), courseId: cid, course: courseName || cid, certId };
+          if (!courseName) { skipped.push({ ...base, reason: "no-title" }); continue; }
+          const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
+          const completedAt = prog?.completedAt?.timestampValue || undefined;
+          if (!run) {
+            const check = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/certificates/${certId}`, { headers: H });
+            (check.ok ? existing : issued).push({ ...base, completedAt: completedAt || null, cohort: String(f.cohort?.stringValue || "") });
+            continue;
+          }
+          const id = await issueCertificate(token, sa.project_id, { uid, fields: f, courseId: cid, courseName, completedAt });
+          if (id) { issuedCount++; issued.push({ ...base, completedAt: completedAt || null }); }
+          else skipped.push({ ...base, reason: "issue-failed-or-express" });
+        }
+      }
+      return new Response(JSON.stringify({ summary: { run, issuedCount, issued: issued.length, existing: existing.length, skipped: skipped.length }, issued, existing, skipped }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
     }
 
     // Read-only legacy sweep: users missing registration fields and/or an
