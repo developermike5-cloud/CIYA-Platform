@@ -216,6 +216,7 @@ export default async (req: Request) => {
           const certId = courseName ? certIdFor(uid, cid) : "";
           const base = { uid, name: String(f.fullName?.stringValue || f.name?.stringValue || "").trim(), courseId: cid, course: courseName || cid, certId };
           if (!courseName) { skipped.push({ ...base, reason: "no-title" }); continue; }
+          const sentMap = f.completionEmailsSent?.mapValue?.fields || {};
           const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
           const completedAt = prog?.completedAt?.timestampValue || sentMap?.[cid]?.timestampValue || undefined;
           if (!run) {
