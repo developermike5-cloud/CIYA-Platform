@@ -1242,7 +1242,9 @@ export default function CourseEdit() {
 
   const selectedSkillMeta = SKILLS[form.skill || "web"];
   const isAdvanced = form.tier === 'advanced' || form.tier === 'masterclass' || form.level === 'Advanced' || form.level === 'Masterclass';
-  const unitLabel = isAdvanced ? "Module" : "Day";
+  // Express courses (returning-student clones) are organized as MODULES, not days.
+  const isExpress = form.durationMode === 'express' || !!form.isCloned;
+  const unitLabel = (isAdvanced || isExpress) ? "Module" : "Day";
 
   return (
     <div className="max-w-4xl mx-auto pb-16 font-sans">
@@ -1552,7 +1554,7 @@ export default function CourseEdit() {
             <div className="space-y-1">
               <span className="text-xs font-black uppercase text-indigo-700 block">📅 Customize Course Duration</span>
               <span className="text-xs text-slate-500 font-bold block">
-                Current duration: <strong className="text-slate-800 font-extrabold">{(form.days || []).length} {isAdvanced ? 'Modules' : 'Days'}</strong>
+                Current duration: <strong className="text-slate-800 font-extrabold">{(form.days || []).length} {(isAdvanced || isExpress) ? 'Modules' : 'Days'}</strong>
               </span>
             </div>
             <div className="flex gap-2">
@@ -1673,7 +1675,7 @@ export default function CourseEdit() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">{isAdvanced ? "Module Description Narrative" : "Day Description Narrative"}</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">{(isAdvanced || isExpress) ? "Module Description Narrative" : "Day Description Narrative"}</label>
                 <textarea
                   rows={5}
                   className="w-full bg-slate-50 text-slate-900 border border-slate-200 rounded-xl p-3 focus:ring-1 focus:ring-indigo-500 outline-none text-sm"

@@ -2413,7 +2413,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
   const days: CourseDay[] = selectedDurationMode === 'express' 
     ? (course.days || []).slice(0, 3) 
     : (course.days || []);
-  const unitLabel = isCourseAdvanced ? 'Module' : 'Day';
+  const unitLabel = (isCourseAdvanced || isExpress) ? 'Module' : 'Day';
   const activeDay: any = days[activeDayIdx] || { dayNumber: activeDayIdx + 1, title: `Study ${unitLabel}`, videos: [], assignment: { prompt: '', dueNote: '' } };
   const videos: CourseVideo[] = activeDay.videos || [];
   const currentVideo = videos[activeVideoIdx] || null;
@@ -3747,7 +3747,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                         <div className="flex justify-end shrink-0">
                           {isDayUnlocked ? (
                             <span className="text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer">
-                              📅 View Day {di + 1} Syllabus →
+                              📅 View {unitLabel} {di + 1} Syllabus →
                             </span>
                           ) : isYearBadgeLocked ? (
                             <span 
