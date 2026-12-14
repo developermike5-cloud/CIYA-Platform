@@ -890,6 +890,10 @@ export default function CourseEdit() {
         status: statusVal,
         isLocked: !!form.isLocked,
         days: cleanedDays,
+        // Express clones: keep the metadata that ties the clone back to its
+        // standard course. Undefined on normal courses, stripped below.
+        clonedFromId: form.clonedFromId,
+        isCloned: form.isCloned || undefined,
         updatedAt: new Date().toISOString()
       };
 
