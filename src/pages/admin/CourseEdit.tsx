@@ -4,6 +4,7 @@ import { Course, CourseDay, CourseVideo } from '../../types';
 import CustomDropdown from '../../components/CustomDropdown';
 import { ArrowLeft, Save, Sparkles, AlertCircle, Plus, Trash2, HelpCircle } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { fetchServerCourseGated } from '../../utils/courseServer';
 import { showCiyaToast } from '../../components/CiyaToast';
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string, defaultSubskills: string[], defaultSkillPaths: string[] }> = {
@@ -889,6 +890,10 @@ export default function CourseEdit() {
         status: statusVal,
         isLocked: !!form.isLocked,
         days: cleanedDays,
+        // Express clones: keep the metadata that ties the clone back to its
+        // standard course. Undefined on normal courses, stripped below.
+        clonedFromId: form.clonedFromId,
+        isCloned: form.isCloned || undefined,
         updatedAt: new Date().toISOString()
       };
 
@@ -935,9 +940,20 @@ export default function CourseEdit() {
       setLoading(false);
       return;
     }
-    const fetchCourse = () => {
+    const fetchCourse = async () => {
       try {
-        const found = coursesStore.getCourses().find(c => c.id === courseId);
+        let found = coursesStore.getCourses().find(c => c.id === courseId);
+        if (!found) {
+          // Late hydration: the admin store sync finishes after this page
+          // mounts, so a freshly published course (e.g. an express clone)
+          // is not in the local list yet. Pull it straight from the
+          // protected store as a fallback (the admin passes the gate).
+          const gated = await fetchServerCourseGated(courseId || '');
+          if (gated.status === 'ok' && gated.course) {
+            found = gated.course;
+            coursesStore.upsertFromServer([gated.course]);
+          }
+        }
         if (found) {
           const raw = found;
           
@@ -1230,7 +1246,9 @@ export default function CourseEdit() {
 
   const selectedSkillMeta = SKILLS[form.skill || "web"];
   const isAdvanced = form.tier === 'advanced' || form.tier === 'masterclass' || form.level === 'Advanced' || form.level === 'Masterclass';
-  const unitLabel = isAdvanced ? "Module" : "Day";
+  // Express courses (returning-student clones) are organized as MODULES, not days.
+  const isExpress = form.durationMode === 'express' || !!form.isCloned;
+  const unitLabel = (isAdvanced || isExpress) ? "Module" : "Day";
 
   return (
     <div className="max-w-4xl mx-auto pb-16 font-sans">
@@ -1540,7 +1558,7 @@ export default function CourseEdit() {
             <div className="space-y-1">
               <span className="text-xs font-black uppercase text-indigo-700 block">📅 Customize Course Duration</span>
               <span className="text-xs text-slate-500 font-bold block">
-                Current duration: <strong className="text-slate-800 font-extrabold">{(form.days || []).length} {isAdvanced ? 'Modules' : 'Days'}</strong>
+                Current duration: <strong className="text-slate-800 font-extrabold">{(form.days || []).length} {(isAdvanced || isExpress) ? 'Modules' : 'Days'}</strong>
               </span>
             </div>
             <div className="flex gap-2">
@@ -1661,7 +1679,7 @@ export default function CourseEdit() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">{isAdvanced ? "Module Description Narrative" : "Day Description Narrative"}</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">{(isAdvanced || isExpress) ? "Module Description Narrative" : "Day Description Narrative"}</label>
                 <textarea
                   rows={5}
                   className="w-full bg-slate-50 text-slate-900 border border-slate-200 rounded-xl p-3 focus:ring-1 focus:ring-indigo-500 outline-none text-sm"

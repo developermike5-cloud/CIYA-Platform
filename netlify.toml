@@ -1,6 +1,22 @@
 # Netlify configuration file
 # This file is automatically read by Netlify when you deploy.
 
+# Certificate verification + rendered certificate files (public, read-only)
+[[redirects]]
+  from = "/verify"
+  to = "/.netlify/functions/cert-verify"
+  status = 200
+
+[[redirects]]
+  from = "/api/certificate-image"
+  to = "/.netlify/functions/certificate-image"
+  status = 200
+
+[[redirects]]
+  from = "/api/certificate-pdf"
+  to = "/.netlify/functions/certificate-pdf"
+  status = 200
+
 [[redirects]]
   from = "/api/course-store"
   to = "/.netlify/functions/course-store"
@@ -36,6 +52,11 @@
   to = "/.netlify/functions/tmp-diag"
   status = 200
 
+  [[redirects]]
+  from = "/api/reminders-test"
+  to = "/.netlify/functions/reminders-test"
+  status = 200
+
 [[redirects]]
   from = "/api/tmp-rules"
   to = "/.netlify/functions/tmp-rules"
@@ -59,6 +80,11 @@
 [[redirects]]
   from = "/api/password-reset-confirm"
   to = "/.netlify/functions/password-reset-confirm"
+  status = 200
+
+[[redirects]]
+  from = "/api/student-backfill"
+  to = "/.netlify/functions/student-backfill"
   status = 200
 
 [[redirects]]

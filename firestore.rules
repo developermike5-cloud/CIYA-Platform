@@ -535,5 +535,12 @@ service cloud.firestore {
     match /users/{userId}/favourites/{msgId} {
       allow read, write: if isSignedIn() && request.auth.uid == userId;
     }    // PHANTOM-EVAL probes (temporary)
+
+    // Certificates: written and read only by server functions (issuance and
+    // the public /verify lookup both run with the service account).
+    match /certificates/{certId} {
+      allow read, write: if false;
+    }
   }
+
 }

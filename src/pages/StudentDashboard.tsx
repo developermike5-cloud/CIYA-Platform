@@ -34,6 +34,7 @@ import { safeStorage } from '../utils/safeStorage';
 import { supabase, getStoragePublicUrl } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { coursesStore } from '../utils/coursesStore';
+import { findExpressClone } from '../utils/expressCourse';
 import { fetchServerCourseGated, isCourseHydrated, isRunningAsPwa, isMobileBrowser, refreshAppGate } from '../utils/courseServer';
 import InstallGuide from '../components/InstallGuide';
 import { initUserPresence } from '../services/buzzRtdbService';
@@ -2289,7 +2290,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
         }
       }
 
-      showToast(`Successfully enrolled in ${track === 'express' ? 'Express Track (3 Days)' : 'Standard Track (5 Days)'}! 🚀`);
+      showToast(track === 'express' ? `Successfully enrolled in ${expressClone?.title || 'your next course'}! 🚀` : `Successfully enrolled in Standard Track (5 Days)! 🚀`);
       setShowTrackSelectionModal(false);
       updateParams({ syllabus: 'false', assignment: 'false' });
     } catch (e: any) {
@@ -2412,7 +2413,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
   const days: CourseDay[] = selectedDurationMode === 'express' 
     ? (course.days || []).slice(0, 3) 
     : (course.days || []);
-  const unitLabel = isCourseAdvanced ? 'Module' : 'Day';
+  const unitLabel = (isCourseAdvanced || isExpress) ? 'Module' : 'Day';
   const activeDay: any = days[activeDayIdx] || { dayNumber: activeDayIdx + 1, title: `Study ${unitLabel}`, videos: [], assignment: { prompt: '', dueNote: '' } };
   const videos: CourseVideo[] = activeDay.videos || [];
   const currentVideo = videos[activeVideoIdx] || null;
@@ -2978,7 +2979,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                     ? 'bg-teal-50 text-teal-700 border-teal-200' 
                     : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                 }`}>
-                  {isExpress ? '⚡ Express Track (3 Days)' : '📚 Standard Track (5 Days)'}
+                  {isExpress ? '⚡ Self-Paced (3 Modules)' : '📚 Standard Track (5 Days)'}
                 </span>
               )}
             </div>
@@ -3184,7 +3185,16 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                     return;
                   }
 
-                  setShowTrackSelectionModal(true);
+                  // Returning student: a beginner course other than their first
+                  // one is always the EXPRESS version (3 modules, self-paced,
+                  // no assignments, no certificate). No track choice: the
+                  // system picks it automatically (2026-12-14 spec).
+                  const expressClone = findExpressClone(courses, course.id);
+                  if (expressClone?.id) {
+                    handleEnroll(expressClone.id, 'express');
+                  } else {
+                    handleEnroll(course.id || '', 'standard');
+                  }
                   return;
                 }
 
@@ -3737,7 +3747,7 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                         <div className="flex justify-end shrink-0">
                           {isDayUnlocked ? (
                             <span className="text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer">
-                              📅 View Day {di + 1} Syllabus →
+                              📅 View {unitLabel} {di + 1} Syllabus →
                             </span>
                           ) : isYearBadgeLocked ? (
                             <span 
@@ -4184,7 +4194,7 @@ function CourseCard({ course, isLocked, onSelect, userProfile, isEnrolled, curre
                 ? 'bg-teal-50 text-teal-700 border border-teal-200/50' 
                 : 'bg-indigo-50 text-indigo-700 border border-indigo-200/50'
             }`}>
-              <span>{(progressStore.durationMode || course.durationMode || 'standard') === 'express' ? '⚡ Express Track' : '📚 Standard Track'}</span>
+              <span>{(progressStore.durationMode || course.durationMode || 'standard') === 'express' ? '⚡ Self-Paced' : '📚 Standard Track'}</span>
             </span>
           )}
         </div>

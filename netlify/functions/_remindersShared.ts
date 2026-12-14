@@ -17,6 +17,7 @@
  */
 
 import crypto from "crypto";
+import { issueCertificate } from "./_certShared";
 
 
 const FIRESTORE_DB = process.env.FIRESTORE_DATABASE_ID || "ai-studio-1aaee609-a922-43e7-9568-0b675490ff78";
@@ -236,9 +237,22 @@ export function emailHtml(opts: { firstName: string; courseName: string; tier: n
 // ---- ZeptoMail raw-HTML send ---------------------------------------------
 
 /** Warm course-completion congratulations email (one per completed course, ever). */
-export function completionEmailHtml(opts: { firstName: string; courseName: string }): string {
-  const { firstName, courseName } = opts;
+export function completionEmailHtml(opts: { firstName: string; courseName: string; certId?: string }): string {
+  const { firstName, courseName, certId } = opts;
   const course = esc(courseName);
+  const certBlock = certId ? `
+<tr><td style="padding:0 28px;">
+<p style="margin:0 0 12px;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;">Your certificate of completion is ready and attached below. The PDF is yours to download, print and share.</p>
+<div style="text-align:center;"><a href="${APP_URL}/api/certificate-pdf?id=${certId}"><img src="${APP_URL}/api/certificate-image?id=${certId}" width="504" alt="Certificate of completion for ${esc(firstName)}: ${course}" style="width:100%;max-width:504px;height:auto;border:1px solid #e2d9bf;border-radius:10px;display:block;margin:0 auto;"></a></div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px 0 4px;">
+<tr><td style="background:#0f766e;border-radius:999px;">
+<a href="${APP_URL}/api/certificate-pdf?id=${certId}" style="display:inline-block;padding:12px 30px;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">Download certificate (PDF)</a>
+</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:12px 0 0;"><tr><td style="border:1px solid #0f766e;border-radius:999px;">
+<a href="${APP_URL}/verify?id=${certId}" style="display:inline-block;padding:11px 26px;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;color:#0f766e;text-decoration:none;">Verify this certificate</a>
+</td></tr></table>
+<p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#475569;">Anyone can confirm this certificate in seconds at <a href="${APP_URL}/verify?id=${certId}" style="color:#0f766e;">${APP_URL}/verify</a> using the code <strong>${certId}</strong> printed on it. Share it with employers and clients with confidence.</p>
+</td></tr>` : "";
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f5f9;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
 <tr><td align="center">
@@ -249,7 +263,8 @@ export function completionEmailHtml(opts: { firstName: string; courseName: strin
 </td></tr>
 <tr><td style="padding:28px;">
 <p style="margin:0 0 14px;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;">You have officially completed <strong>${course}</strong>. Every lesson watched, every assignment submitted, every milestone crossed: that is real work, and it shows.</p>
-<p style="margin:0 0 14px;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;">Keep an eye on your dashboard: your certificate of completion is being prepared, and your next course is waiting whenever you are ready to keep the streak alive.</p>
+${certBlock}
+<p style="margin:0 0 14px;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;">${certId ? "Your next course is waiting whenever you are ready to keep the streak alive." : "Keep an eye on your dashboard: your certificate of completion is being prepared, and your next course is waiting whenever you are ready to keep the streak alive."}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;">
 <tr><td style="background:#0f766e;border-radius:999px;">
 <a href="${APP_URL}/" style="display:inline-block;padding:12px 30px;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">Open CIYA</a>
@@ -454,7 +469,13 @@ export async function runScan(token: string, projectId: string, sendEmails: bool
         completionPending.push({ name, email, courseName });
         continue;
       }
-      const html = completionEmailHtml({ firstName: name, courseName });
+      // Issue the certificate first (idempotent, deterministic id) so the email can carry it.
+      const prog = fields?.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
+      const sentMap: any = fields?.completionEmailsSent?.mapValue?.fields || {};
+      const completedAt = prog?.completedAt?.timestampValue || sentMap[cid]?.timestampValue || (strArr(fields.completedCoursesOverride).includes(cid) ? new Date().toISOString() : undefined);
+      const certId = await issueCertificate(token, projectId, { uid, fields, courseId: cid, courseName: title, completedAt });
+      if (!certId) console.warn(`reminders-ladder: no certificate issued for ${uid}/${cid}`);
+      const html = completionEmailHtml({ firstName: name, courseName, certId });
       const sent = await sendZeptoHtml(email, `Congratulations ${name}! You completed ${courseName}`, html);
       if (sent.ok) {
         counts.completionSent++;
