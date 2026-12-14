@@ -4,6 +4,7 @@ import { Course, CourseDay, CourseVideo } from '../../types';
 import CustomDropdown from '../../components/CustomDropdown';
 import { ArrowLeft, Save, Sparkles, AlertCircle, Plus, Trash2, HelpCircle } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { fetchServerCourseGated } from '../../utils/courseServer';
 import { showCiyaToast } from '../../components/CiyaToast';
 
 const SKILLS: Record<string, { label: string, icon: string, color: string, bg: string, defaultSubskills: string[], defaultSkillPaths: string[] }> = {
@@ -935,9 +936,20 @@ export default function CourseEdit() {
       setLoading(false);
       return;
     }
-    const fetchCourse = () => {
+    const fetchCourse = async () => {
       try {
-        const found = coursesStore.getCourses().find(c => c.id === courseId);
+        let found = coursesStore.getCourses().find(c => c.id === courseId);
+        if (!found) {
+          // Late hydration: the admin store sync finishes after this page
+          // mounts, so a freshly published course (e.g. an express clone)
+          // is not in the local list yet. Pull it straight from the
+          // protected store as a fallback (the admin passes the gate).
+          const gated = await fetchServerCourseGated(courseId || '');
+          if (gated.status === 'ok' && gated.course) {
+            found = gated.course;
+            coursesStore.upsertFromServer([gated.course]);
+          }
+        }
         if (found) {
           const raw = found;
           
