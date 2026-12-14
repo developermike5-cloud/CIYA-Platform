@@ -232,7 +232,7 @@ async function getDocRaw(token: string, projectId: string, path: string): Promis
 
 async function createDoc(token: string, projectId: string, path: string, fields: any): Promise<boolean> {
   const res = await fetch(`${baseUrl(projectId)}/${path}`, {
-    method: "POST",
+    method: "PATCH",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ fields }),
   });
