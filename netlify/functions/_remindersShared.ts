@@ -248,7 +248,10 @@ export function completionEmailHtml(opts: { firstName: string; courseName: strin
 <tr><td style="background:#0f766e;border-radius:999px;">
 <a href="${APP_URL}/api/certificate-pdf?id=${certId}" style="display:inline-block;padding:12px 30px;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">Download certificate (PDF)</a>
 </td></tr></table>
-<p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#475569;">Anyone can confirm this certificate in seconds at <strong>${APP_URL}/verify</strong> using the code <strong>${certId}</strong> printed on it. Share it with employers and clients with confidence.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:12px 0 0;"><tr><td style="border:1px solid #0f766e;border-radius:999px;">
+<a href="${APP_URL}/verify?id=${certId}" style="display:inline-block;padding:11px 26px;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;color:#0f766e;text-decoration:none;">Verify this certificate</a>
+</td></tr></table>
+<p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#475569;">Anyone can confirm this certificate in seconds at <a href="${APP_URL}/verify?id=${certId}" style="color:#0f766e;">${APP_URL}/verify</a> using the code <strong>${certId}</strong> printed on it. Share it with employers and clients with confidence.</p>
 </td></tr>` : "";
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f5f9;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
