@@ -99,6 +99,68 @@ export default async (req: Request) => {
     }
     const out: any = {};
 
+    // ?sweep=completions: read-only congrats-email audit. Mirrors
+    // _remindersShared's courseDone + completionEmailsSent logic: who received
+    // a course-completion congratulations email (and when), who completed a
+    // course WITHOUT one, and the progress shape of anyone the scan would not
+    // see as done.
+    if (new URL(req.url).searchParams.get("sweep") === "completions") {
+      const cq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
+        method: "POST",
+        headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users" }], limit: 1000 } }),
+      }).then((r) => r.json()) as any;
+      const adm = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/admins?pageSize=1000`, { headers: H }).then((r) => r.json()) as any;
+      const adminIds = new Set<string>(((adm.documents || []) as any[]).map((d: any) => String(d.name || "").split("/").pop()).filter(Boolean));
+      const COURSE_TITLES: Record<string, string> = {
+        najnq9llx: "Building a Professional Portfolio Website",
+        psw96tm5o: "Building a Converting Landing Page",
+        qlpspor4hm: "Premium E-commerce Website Development",
+      };
+      const sent: any[] = [];
+      const pendingDone: any[] = [];
+      const sentNotDone: any[] = [];
+      const noCompletedAt: any[] = [];
+      let usersWithCourses = 0;
+      for (const row of Array.isArray(cq) ? cq : []) {
+        const d = row.document;
+        if (!d) continue;
+        const uid = String(d.name || "").split("/").pop();
+        if (!uid || adminIds.has(uid)) continue;
+        const f = d.fields || {};
+        if (["admin", "super_admin", "superadmin"].includes(String(f.role?.stringValue || ""))) continue;
+        if (String(f.email?.stringValue || "").toLowerCase() === "developermike5@gmail.com") continue;
+        const vals = f.registeredCourses?.arrayValue?.values || [];
+        const reg = vals.map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        if (!reg.length) continue;
+        usersWithCourses++;
+        const override = (f.completedCoursesOverride?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        const sentMap = f.completionEmailsSent?.mapValue?.fields || {};
+        const emailOff = f.notificationPrefs?.mapValue?.fields?.email?.booleanValue === false;
+        for (const cid of reg) {
+          const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
+          const completedAt = prog?.completedAt?.timestampValue || null;
+          const done = override.includes(cid) || Boolean(prog?.completedAt);
+          const sentAt = sentMap[cid]?.timestampValue || null;
+          const base = { uid, name: String(f.fullName?.stringValue || f.name?.stringValue || f.displayName?.stringValue || "").trim(), email: String(f.email?.stringValue || "").trim(), courseId: cid, course: COURSE_TITLES[cid] || cid, sentAt, emailOff };
+          if (done && sentAt) sent.push(base);
+          else if (done && !sentAt) pendingDone.push({ ...base, completedAt, viaOverride: override.includes(cid) });
+          else if (!done && sentAt) sentNotDone.push(base);
+          else if (prog && Object.keys(prog).length) {
+            noCompletedAt.push({ uid, name: base.name, email: base.email, courseId: cid, progressKeys: Object.keys(prog).slice(0, 12), completedAt: null });
+          }
+        }
+      }
+      const bySent = (a: any, b: any) => String(b.sentAt || "").localeCompare(String(a.sentAt || ""));
+      return new Response(JSON.stringify({
+        summary: { usersScanned: (Array.isArray(cq) ? cq : []).length, usersWithCourses, sentCount: sent.length, pendingDoneCount: pendingDone.length, sentNotDoneCount: sentNotDone.length, noCompletedAtCount: noCompletedAt.length },
+        sent: sent.sort(bySent),
+        pendingDone: pendingDone.sort((a: any, b: any) => String(b.completedAt || "").localeCompare(String(a.completedAt || ""))),
+        sentNotDone,
+        noCompletedAt: noCompletedAt.slice(0, 25),
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
     // Read-only legacy sweep: users missing registration fields and/or an
     // accessCodes doc (profiles created before the onboarding redesign).
     const uUrl = new URL(req.url);
