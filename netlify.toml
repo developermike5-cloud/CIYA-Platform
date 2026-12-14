@@ -36,6 +36,11 @@
   to = "/.netlify/functions/tmp-diag"
   status = 200
 
+  [[redirects]]
+  from = "/api/reminders-test"
+  to = "/.netlify/functions/reminders-test"
+  status = 200
+
 [[redirects]]
   from = "/api/tmp-rules"
   to = "/.netlify/functions/tmp-rules"
