@@ -132,12 +132,15 @@ export default async (req: Request) => {
         if (String(f.email?.stringValue || "").toLowerCase() === "developermike5@gmail.com") continue;
         const vals = f.registeredCourses?.arrayValue?.values || [];
         const reg = vals.map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
-        if (!reg.length) continue;
+        const progIds = Object.keys(f.progress?.mapValue?.fields || {});
+        const scanIds = Array.from(new Set([...reg, ...progIds]));
+        if (!scanIds.length) continue;
         usersWithCourses++;
         const override = (f.completedCoursesOverride?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
         const sentMap = f.completionEmailsSent?.mapValue?.fields || {};
         const emailOff = f.notificationPrefs?.mapValue?.fields?.email?.booleanValue === false;
-        for (const cid of reg) {
+        for (const cid of scanIds) {
+          const notRegistered = !reg.includes(cid);
           const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
           const completedAt = prog?.completedAt?.timestampValue || null;
           const done = override.includes(cid) || Boolean(prog?.completedAt);
@@ -147,7 +150,16 @@ export default async (req: Request) => {
           else if (done && !sentAt) pendingDone.push({ ...base, completedAt, viaOverride: override.includes(cid) });
           else if (!done && sentAt) sentNotDone.push(base);
           else if (prog && Object.keys(prog).length) {
-            noCompletedAt.push({ uid, name: base.name, email: base.email, courseId: cid, progressKeys: Object.keys(prog).slice(0, 12), completedAt: null });
+            const watchedLen = (prog.watched?.arrayValue?.values || []).length;
+            const checkPassedLen = (prog.checkPassed?.arrayValue?.values || []).length;
+            const qsFields = prog.quizScores?.mapValue?.fields || {};
+            let quizTotal = 0, quizPassed = 0;
+            for (const k of Object.keys(qsFields)) {
+              quizTotal++;
+              const q = qsFields[k]?.mapValue?.fields || {};
+              if (q.passed?.booleanValue === true) quizPassed++;
+            }
+            noCompletedAt.push({ uid, name: base.name, email: base.email, courseId: cid, course: COURSE_TITLES[cid] || cid, notRegistered, watchedLen, checkPassedLen, quizTotal, quizPassed, updatedAt: prog.updatedAt?.stringValue || prog.updatedAt?.timestampValue || null, progressKeys: Object.keys(prog).slice(0, 12), completedAt: null });
           }
         }
       }
