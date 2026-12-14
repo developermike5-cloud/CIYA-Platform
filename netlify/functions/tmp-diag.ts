@@ -217,7 +217,7 @@ export default async (req: Request) => {
           const base = { uid, name: String(f.fullName?.stringValue || f.name?.stringValue || "").trim(), courseId: cid, course: courseName || cid, certId };
           if (!courseName) { skipped.push({ ...base, reason: "no-title" }); continue; }
           const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
-          const completedAt = prog?.completedAt?.timestampValue || undefined;
+          const completedAt = prog?.completedAt?.timestampValue || sentMap?.[cid]?.timestampValue || undefined;
           if (!run) {
             const check = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/certificates/${certId}`, { headers: H });
             (check.ok ? existing : issued).push({ ...base, completedAt: completedAt || null, cohort: String(f.cohort?.stringValue || "") });

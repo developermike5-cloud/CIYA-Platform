@@ -468,7 +468,8 @@ export async function runScan(token: string, projectId: string, sendEmails: bool
       }
       // Issue the certificate first (idempotent, deterministic id) so the email can carry it.
       const prog = fields?.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
-      const completedAt = prog?.completedAt?.timestampValue || (strArr(fields.completedCoursesOverride).includes(cid) ? new Date().toISOString() : undefined);
+      const sentMap: any = fields?.completionEmailsSent?.mapValue?.fields || {};
+      const completedAt = prog?.completedAt?.timestampValue || sentMap[cid]?.timestampValue || (strArr(fields.completedCoursesOverride).includes(cid) ? new Date().toISOString() : undefined);
       const certId = await issueCertificate(token, projectId, { uid, fields, courseId: cid, courseName: title, completedAt });
       if (!certId) console.warn(`reminders-ladder: no certificate issued for ${uid}/${cid}`);
       const html = completionEmailHtml({ firstName: name, courseName, certId });
