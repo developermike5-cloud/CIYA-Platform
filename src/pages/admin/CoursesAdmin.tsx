@@ -6,6 +6,7 @@ import CourseRosterSlideover from '../../components/admin/CourseRosterSlideover'
 import { Course } from '../../types';
 import { Plus, Trash2, Edit3, Eye, Calendar, Sparkles, Film, ArrowRight, Play, CheckCircle, Copy, Download, Upload } from 'lucide-react';
 import { coursesStore } from '../../utils/coursesStore';
+import { buildExpressClone, findExpressClone } from '../../utils/expressCourse';
 import { publishCoursesToServer } from '../../utils/courseServer';
 import { collection, doc, getDocs, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -320,6 +321,37 @@ export default function CoursesAdmin() {
     }
   };
 
+  // EXPRESS VERSION: one-click express clone of a beginner course for
+  // returning students (dictated arrangement, 2026-12-14): 3 modules, no
+  // assignments, quizzes kept. Built from the admin's CURRENT course content
+  // and published to the protected store immediately, so the routing on the
+  // student side can find it the moment it exists.
+  const handleCreateExpress = async (c: Course) => {
+    if (!c.id) return;
+    setIsPerformingAction(true);
+    try {
+      const existing = findExpressClone(coursesStore.getCourses(), c.id);
+      if (existing) {
+        showCiyaToast(`"${c.title}" already has an express version ("${existing.title}"). Open it in the course editor to edit it.`);
+        return;
+      }
+      const clone = buildExpressClone(c);
+      await coursesStore.saveCourse(clone);
+      setCourses(coursesStore.getStandardCoursesOnly());
+      const res = await publishCoursesToServer([clone]);
+      if (res.ok) {
+        showCiyaToast(`Express version created and published: "${clone.title}" (3 modules, no assignments).`);
+      } else {
+        showCiyaToast(`Express version created, but publishing failed: ${res.error || 'unknown error'}`);
+      }
+    } catch (err: any) {
+      console.error("Error creating express version:", err);
+      showCiyaToast("Failed to create the express version. Error: " + (err?.message || err));
+    } finally {
+      setIsPerformingAction(false);
+    }
+  };
+
   const confirmCloneCourse = async () => {
     if (!cloneDialogCourse) return;
     const clonedTitle = cloneDialogName.trim() || `${cloneDialogCourse.title} (Clone)`;
@@ -608,6 +640,14 @@ export default function CoursesAdmin() {
                                 setCloneDialogName(`${c.title} (Clone)`);
                               },
                             },
+                            ...(c.tier === 'beginner' && !c.isCloned && c.durationMode !== 'express' ? [
+                              {
+                                label: 'Create Express Version',
+                                icon: actionIcons.clone,
+                                onClick: () => handleCreateExpress(c),
+                                title: 'Create the 3-module express version for returning students',
+                              },
+                            ] : []),
                             {
                               label: 'Export JSON',
                               icon: actionIcons.export,

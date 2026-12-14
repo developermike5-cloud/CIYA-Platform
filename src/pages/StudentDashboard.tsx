@@ -34,6 +34,7 @@ import { safeStorage } from '../utils/safeStorage';
 import { supabase, getStoragePublicUrl } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinary';
 import { coursesStore } from '../utils/coursesStore';
+import { findExpressClone } from '../utils/expressCourse';
 import { fetchServerCourseGated, isCourseHydrated, isRunningAsPwa, isMobileBrowser, refreshAppGate } from '../utils/courseServer';
 import InstallGuide from '../components/InstallGuide';
 import { initUserPresence } from '../services/buzzRtdbService';
@@ -3184,7 +3185,16 @@ function CourseViewer({ course, userProfile, setUserProfile, currentUser, onBack
                     return;
                   }
 
-                  setShowTrackSelectionModal(true);
+                  // Returning student: a beginner course other than their first
+                  // one is always the EXPRESS version (3 modules, self-paced,
+                  // no assignments, no certificate). No track choice: the
+                  // system picks it automatically (2026-12-14 spec).
+                  const expressClone = findExpressClone(courses, course.id);
+                  if (expressClone?.id) {
+                    handleEnroll(expressClone.id, 'express');
+                  } else {
+                    handleEnroll(course.id || '', 'standard');
+                  }
                   return;
                 }
 
