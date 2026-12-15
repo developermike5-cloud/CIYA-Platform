@@ -1,6 +1,7 @@
 /** TEMPORARY diagnostic: live Firestore ruleset + recent notifications + admins docs. GET only. */
 import crypto from "crypto";
 import { certIdFor, issueCertificate } from "./_certShared";
+import { completionEmailHtml, sendZeptoHtml } from "./_remindersShared";
 
 const FIRESTORE_DB = process.env.FIRESTORE_DATABASE_ID || "ai-studio-1aaee609-a922-43e7-9568-0b675490ff78";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -232,6 +233,80 @@ export default async (req: Request) => {
       return new Response(JSON.stringify({ summary: { run, issuedCount, issued: issued.length, existing: existing.length, skipped: skipped.length }, issued, existing, skipped }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
+    }
+
+    // One-off congrats re-send: ?sweep=congrats-one&email=<email>&run=1.
+    // Re-sends the course-completion congratulations email for every completed
+    // standard course on the named student's record (certificate kept
+    // idempotently) and refreshes the completionEmailsSent marker by merging
+    // with its existing entries. Without run=1 it only reports what it would
+    // send. Built for deliberate re-sends, not the daily sweep.
+    if (cUrl.searchParams.get("sweep") === "congrats-one") {
+      const run = cUrl.searchParams.get("run") === "1";
+      const oneEmail = String(cUrl.searchParams.get("email") || "").trim().toLowerCase();
+      if (!oneEmail) return new Response(JSON.stringify({ error: "email param required" }), { status: 400, headers: { "Content-Type": "application/json" } });
+      const oq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
+        method: "POST",
+        headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users", allDescendants: true }], where: { fieldFilter: { field: { fieldPath: "email" }, op: "EQUAL", value: { stringValue: oneEmail } } }, limit: 5 } }),
+      }).then((r) => r.json()) as any;
+      const docs = (Array.isArray(oq) ? oq : []).filter((x: any) => x.document);
+      if (!docs.length) return new Response(JSON.stringify({ error: "no-user", email: oneEmail }), { status: 404, headers: { "Content-Type": "application/json" } });
+      const adm = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/admins?pageSize=1000`, { headers: H }).then((r) => r.json()) as any;
+      const adminIds = new Set<string>(((adm.documents || []) as any[]).map((d: any) => String(d.name || "").split("/").pop()).filter(Boolean));
+      const COURSE_TITLES: Record<string, string> = {
+        najnq9llx: "Building a Professional Portfolio Website",
+        psw96tm5o: "Building a Converting Landing Page",
+        qlpspor4hm: "Premium E-commerce Website Development",
+        "advanced-ai-mastery": "CIYA Advance Website Fullstack course",
+      };
+      const results: any[] = [];
+      const now = new Date().toISOString();
+      for (const row of docs) {
+        const d = row.document;
+        const uid = String(d.name || "").split("/").pop();
+        const f = d.fields || {};
+        if (!uid || adminIds.has(uid) || ["admin", "super_admin", "superadmin"].includes(String(f.role?.stringValue || "")) || String(f.email?.stringValue || "").toLowerCase() === "developermike5@gmail.com") {
+          results.push({ uid, skipped: "admin-or-self" });
+          continue;
+        }
+        const email = String(f.email?.stringValue || "").trim();
+        const fullName = String(f.fullName?.stringValue || f.name?.stringValue || f.displayName?.stringValue || "").trim();
+        const firstName = fullName.split(/\s+/)[0] || "there";
+        const reg = (f.registeredCourses?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        const override = (f.completedCoursesOverride?.arrayValue?.values || []).map((x: any) => String(x.stringValue ?? "")).filter(Boolean);
+        const done = Array.from(new Set([...reg, ...Object.keys(f.progress?.mapValue?.fields || {})])).filter(
+          (cid) => override.includes(cid) || Boolean(f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields?.completedAt),
+        );
+        const sentRaw = f.completionEmailsSent?.mapValue?.fields || {};
+        const merged: Record<string, any> = {};
+        for (const cid of done) {
+          const courseName = COURSE_TITLES[cid] || "";
+          if (!courseName) { results.push({ uid, cid, skipped: "no-title" }); continue; }
+          const prog = f.progress?.mapValue?.fields?.[cid]?.mapValue?.fields;
+          const completedAt = prog?.completedAt?.timestampValue || sentRaw[cid]?.timestampValue || undefined;
+          let certId = certIdFor(uid, cid);
+          const check = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/certificates/${certId}`, { headers: H });
+          if (!check.ok) {
+            const id = await issueCertificate(token, sa.project_id, { uid, fields: f, courseId: cid, courseName, completedAt });
+            certId = id || certId;
+          }
+          const base = { uid, email, name: firstName, courseId: cid, course: courseName, certId, previouslySentAt: sentRaw[cid]?.timestampValue || null, completedAt: completedAt || null };
+          if (!run) { results.push({ ...base, dryRun: true }); continue; }
+          const html = completionEmailHtml({ firstName, courseName, certId });
+          const sent = await sendZeptoHtml(email, `Congratulations ${firstName}! You completed ${courseName}`, html);
+          if (sent.ok) merged[cid] = { timestampValue: now };
+          results.push({ ...base, sent: sent.ok, status: sent.status, detail: sent.detail || null });
+        }
+        if (run && Object.keys(merged).length) {
+          await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents/users/${uid}?updateMask.fieldPaths=completionEmailsSent`, {
+            method: "PATCH",
+            headers: { ...H, "Content-Type": "application/json" },
+            body: JSON.stringify({ fields: { completionEmailsSent: { mapValue: { fields: { ...sentRaw, ...merged } } } } }),
+          });
+        }
+      }
+      return new Response(JSON.stringify({ summary: { run, matches: docs.length, sentCount: run ? results.filter((r: any) => r.sent).length : 0 }, results }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
 
     // Read-only legacy sweep: users missing registration fields and/or an
