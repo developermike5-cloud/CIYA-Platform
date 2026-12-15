@@ -235,7 +235,7 @@ export default async (req: Request) => {
       });
     }
 
-    // One-off congrats re-send: ?sweep=congrats-one&email=<email>&run=1.
+    // One-off congrats re-send: ?sweep=congrats-one&to=<email>&run=1.
     // Re-sends the course-completion congratulations email for every completed
     // standard course on the named student's record (certificate kept
     // idempotently) and refreshes the completionEmailsSent marker by merging
@@ -243,8 +243,8 @@ export default async (req: Request) => {
     // send. Built for deliberate re-sends, not the daily sweep.
     if (cUrl.searchParams.get("sweep") === "congrats-one") {
       const run = cUrl.searchParams.get("run") === "1";
-      const oneEmail = String(cUrl.searchParams.get("email") || "").trim().toLowerCase();
-      if (!oneEmail) return new Response(JSON.stringify({ error: "email param required" }), { status: 400, headers: { "Content-Type": "application/json" } });
+      const oneEmail = String(cUrl.searchParams.get("to") || "").trim().toLowerCase();
+      if (!oneEmail) return new Response(JSON.stringify({ error: "to param required" }), { status: 400, headers: { "Content-Type": "application/json" } });
       const oq = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/${FIRESTORE_DB}/documents:runQuery`, {
         method: "POST",
         headers: { ...H, "Content-Type": "application/json" },
